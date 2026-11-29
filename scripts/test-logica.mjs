@@ -6,14 +6,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
+process.env.TZ = 'America/La_Paz'; // como el celular en Bolivia (UTC−4)
+
 const out = mkdtempSync(join(tmpdir(), 'cobroya-test-'));
-execSync(`npx tsc src/lib/formato.ts src/lib/logica.ts src/lib/planes.ts src/lib/mensajes.ts --outDir ${out} --module commonjs --target es2020 --skipLibCheck --strict --ignoreConfig`, { stdio: 'inherit' });
+execSync(`npx tsc src/lib/formato.ts src/lib/logica.ts src/lib/planes.ts src/lib/mensajes.ts src/lib/acciones.ts --outDir ${out} --module commonjs --target es2020 --skipLibCheck --strict --ignoreConfig`, { stdio: 'inherit' });
 writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 const require = createRequire(join(out, 'x.js'));
 const F = require('./formato.js');
 const L = require('./logica.js');
 const P = require('./planes.js');
 const M = require('./mensajes.js');
+const A = require('./acciones.js');
 
 let n = 0;
 const t = (nombre, fn) => { fn(); n++; console.log('✓', nombre); };
@@ -126,6 +129,52 @@ t('plantillas de mensaje', () => {
   const txt = M.rellenar(M.PLANTILLAS.amable.dia, { cliente: 'María Quispe', negocio: 'Modas Carla', concepto: 'Blusa', monto: 18000, saldo: 18000, vencimiento: HOY, enlace: 'cobroya.bo/p/AB12CD' });
   assert.ok(txt.startsWith('Hola María'));
   assert.ok(txt.includes('Bs 180') && txt.includes('cobroya.bo/p/AB12CD') && txt.includes('Modas Carla'));
+});
+
+t('recordatorio enviado a las 21:00 en Bolivia cuenta como enviado hoy', () => {
+  const d = base();
+  d.cobros = [cobro()];
+  // 21:30 del 9 de noviembre en La Paz = 01:30 del 10 de noviembre en UTC
+  d.recordatorios = [{ id: 'r1', cobroId: 'c1', tipo: 'dia', fechaProgramada: HOY, fechaEnvio: new Date(2026, 10, 9, 21, 30).toISOString() }];
+  assert.ok(d.recordatorios[0].fechaEnvio.startsWith('2026-11-10'));
+  assert.equal(L.recordadoHoy(d, 'c1', HOY), true);
+  assert.equal(L.recordadoHoy(d, 'c1', '2026-11-10'), false);
+});
+
+t('acciones: venta con anticipo y cuotas, pago y conciliación con reloj simulado', () => {
+  let k = 0;
+  const x = { hoy: () => HOY, ahora: () => new Date(2026, 10, 9, 10).toISOString(), uid: () => 'id' + k++, codigo: () => 'COD' + k };
+  let d = { ...base(), negocio: { id: 'n', nombre: 'Tienda', rubro: '', celular: '', plan: 'basico', fechaAlta: '2026-01-01' } };
+  const p = A.crearCobro(d, { clienteId: 'cl1', concepto: '2× Arroz 5 kg, 1× Aceite 900 ml', monto: 30000, canal: 'tienda', vencimiento: '2026-11-16',
+    cuotas: { n: 2, frecuencia: 'semanal' }, anticipo: { monto: 10000, medio: 'efectivo' } }, x);
+  assert.ok(p.r.ok);
+  d = p.datos;
+  const c = p.r.valor;
+  assert.deepEqual(L.cuotasDe(d, c.id).map((q) => q.monto), [10000, 10000, 10000]);
+  assert.equal(L.saldo(d, c), 20000);
+  const pc = A.registrarPago(d, { cobroId: c.id, monto: 10000, fecha: HOY, medio: 'qr', origen: 'cliente', nroTransaccion: ' 123 ' }, x);
+  d = pc.datos;
+  assert.equal(pc.r.valor.estado, 'por_confirmar');
+  assert.equal(pc.r.valor.nroTransaccion, '123');
+  assert.equal(L.estadoCobro(d, c, HOY), 'por_confirmar');
+  d = A.confirmarPago(d, pc.r.valor.id);
+  assert.equal(L.saldo(d, c), 10000);
+  assert.equal(L.vencimientoEfectivo(d, c, HOY), '2026-11-23');
+  assert.ok(!A.borrarCobro(d, c.id).r.ok, 'con pagos confirmados solo se puede anular');
+});
+
+t('acciones: el plan Básico bloquea la venta 151 con cobros abiertos', () => {
+  let k = 0;
+  const x = { hoy: () => HOY, ahora: () => new Date().toISOString(), uid: () => 'id' + k++, codigo: () => 'C' + k };
+  let d = { ...base(), negocio: { id: 'n', nombre: 'Tienda', rubro: '', celular: '', plan: 'basico', fechaAlta: '2026-01-01' } };
+  for (let i = 0; i < 150; i++) {
+    const p = A.crearCobro(d, { clienteId: 'cl1', concepto: 'Venta', monto: 1000, canal: 'tienda', vencimiento: '2026-11-20' }, x);
+    assert.ok(p.r.ok);
+    d = p.datos;
+  }
+  const p = A.crearCobro(d, { clienteId: 'cl1', concepto: 'Venta', monto: 1000, canal: 'tienda', vencimiento: '2026-11-20' }, x);
+  assert.equal(p.r.ok, false);
+  assert.equal(p.datos, d, 'si falla no cambia nada');
 });
 
 console.log(`\n${n} pruebas pasaron.`);

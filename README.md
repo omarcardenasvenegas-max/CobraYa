@@ -60,7 +60,7 @@ supabase/       esquema de base de datos para la fase con servidor (probado en P
 scripts/        pruebas de las reglas de negocio
 ```
 
-Comandos útiles: `npm run typecheck` (revisa tipos), `npm test` (10 pruebas de reglas de negocio) y `npm run simular` (prueba de carga: 5 edificios × 65 departamentos y 4 condominios × 25 casas con 6 meses de expensas, pagos y deudas).
+Comandos útiles: `npm run typecheck` (revisa tipos), `npm test` (13 pruebas de reglas de negocio), `npm run simular` (prueba de carga: 5 edificios × 65 departamentos y 4 condominios × 25 casas con 6 meses de expensas, pagos y deudas) y `npm run simular:emprendedores` (300 emprendedores con 150 a 220 artículos cada uno y 30+ movimientos por turno durante 6 meses; `TURNOS=3` para negocios que atienden 24 h).
 
 ## Lo que falta para producción (necesita servidor y cuentas)
 

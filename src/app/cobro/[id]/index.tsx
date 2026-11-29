@@ -6,7 +6,7 @@ import {
   cuotasCalculadas, ESTADO_INFO, estadoCobro, excedente, pagosDe, puedeAnular, puedeBorrar, puedeRegistrarPago, saldo,
   ultimoRecordatorio, vencimientoEfectivo,
 } from '@/lib/logica';
-import { bs, fechaLarga, textoVencimiento } from '@/lib/formato';
+import { bs, fechaLarga, fechaLocal, textoVencimiento } from '@/lib/formato';
 import { CANAL_NOMBRE, MEDIO_NOMBRE } from '@/lib/documentos';
 import { enlacePago } from '@/lib/mensajes';
 import { Boton, C, Dato, EstadoBadge, Imagen, Pantalla, Tarjeta, Titulo, Vacio, s } from '@/ui/componentes';
@@ -55,7 +55,7 @@ export default function DetalleCobro() {
           <Dato etiqueta="Canal" valor={CANAL_NOMBRE[c.canal]} />
           <Dato etiqueta="Emitido" valor={fechaLarga(c.fechaEmision)} />
           <Dato etiqueta="Enlace" valor={enlacePago(c).replace('https://', '')} />
-          {ultRec?.fechaEnvio && <Dato etiqueta="Último recordatorio" valor={fechaLarga(ultRec.fechaEnvio.slice(0, 10))} />}
+          {ultRec?.fechaEnvio && <Dato etiqueta="Último recordatorio" valor={fechaLarga(fechaLocal(ultRec.fechaEnvio))} />}
           {c.notas ? <Dato etiqueta="Notas" valor={c.notas} /> : null}
         </View>
       </Tarjeta>

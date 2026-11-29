@@ -47,10 +47,11 @@ export function htmlReporte(d: Datos, n: Negocio): string {
   const r = resumen(d);
   const t = hoy();
   const activos = d.cobros.filter((c) => !['pagado', 'anulado'].includes(estadoCobro(d, c)));
+  const clientes = new Map(d.clientes.map((x) => [x.id, x]));
   const filas = activos
     .sort((a, b) => saldo(d, b) - saldo(d, a))
     .map((c) => {
-      const cl = d.clientes.find((x) => x.id === c.clienteId);
+      const cl = clientes.get(c.clienteId);
       return `<tr><td>${esc(cl?.nombre ?? '')}</td><td>${esc(c.concepto)}</td><td>${CANAL_NOMBRE[c.canal]}</td><td>${fechaLarga(vencimientoEfectivo(d, c))}</td><td>${ESTADO_INFO[estadoCobro(d, c)].nombre}</td><td class="r">${bs(saldo(d, c))}</td></tr>`;
     }).join('');
   const porCanal = porCanalResumen(d)
@@ -99,8 +100,9 @@ const csvCampo = (v: string | number) => {
 /** CSV separado por punto y coma (lo que espera Excel en configuración regional de Bolivia). */
 export function csvCobros(d: Datos): string {
   const cab = ['Cliente', 'Celular', 'Concepto', 'Canal', 'Emisión', 'Vencimiento', 'Estado', 'Monto (Bs)', 'Cobrado (Bs)', 'Saldo (Bs)', 'Enlace'];
+  const clientes = new Map(d.clientes.map((x) => [x.id, x]));
   const filas = d.cobros.map((c) => {
-    const cl = d.clientes.find((x) => x.id === c.clienteId);
+    const cl = clientes.get(c.clienteId);
     const s = saldo(d, c);
     const num = (x: number) => (x / 100).toFixed(2).replace('.', ',');
     return [

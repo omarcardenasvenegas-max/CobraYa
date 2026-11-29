@@ -51,6 +51,7 @@ export default function Cobros() {
   const lista = useMemo(() => {
     const t = hoy();
     const texto = q.trim().toLowerCase();
+    const clientes = new Map(datos.clientes.map((x) => [x.id, x]));
     return datos.cobros
       .filter((c) => coincide(pestana, estadoCobro(datos, c)))
       .filter((c) => canal === 'todos' || c.canal === canal)
@@ -63,7 +64,7 @@ export default function Cobros() {
       })
       .filter((c) => {
         if (!texto) return true;
-        const cl = datos.clientes.find((x) => x.id === c.clienteId);
+        const cl = clientes.get(c.clienteId);
         return c.concepto.toLowerCase().includes(texto) || (cl?.nombre.toLowerCase().includes(texto) ?? false) || (cl?.celular.includes(texto) ?? false);
       })
       .sort((a, b) => (vencimientoEfectivo(datos, a) < vencimientoEfectivo(datos, b) ? -1 : 1));
