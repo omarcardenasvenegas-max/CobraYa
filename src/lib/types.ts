@@ -1,4 +1,4 @@
-// Modelo de datos del MVP de CobroYa (8 entidades).
+// Modelo de datos de CobroYa (9 entidades).
 // Montos en centavos (enteros) para evitar errores de redondeo. Fechas como 'AAAA-MM-DD'.
 
 export type PlanId = 'gratis' | 'basico' | 'pro';
@@ -58,6 +58,31 @@ export interface Cliente {
   creado: string;
 }
 
+export type Categoria = 'salud' | 'limpieza' | 'comida' | 'ropa' | 'otros';
+
+/** Artículo del catálogo del negocio. */
+export interface Articulo {
+  id: string;
+  negocioId: string;
+  nombre: string;
+  categoria: Categoria;
+  precio: number; // centavos
+  creado: string;
+  /** Borrado del catálogo pero usado en ventas: no se muestra, y sus ventas conservan nombre y categoría. */
+  archivado?: boolean;
+}
+
+/**
+ * Línea de una venta: el artículo, la cantidad y el precio del momento (si después sube el precio, la venta no cambia).
+ * El nombre y la categoría se leen del catálogo; por eso un artículo usado en ventas no se borra, se archiva.
+ * Se guarda lo mínimo porque cada venta puede tener muchas líneas y todo vive en el teléfono.
+ */
+export interface ItemCobro {
+  articuloId: string;
+  cantidad: number;
+  precio: number; // centavos por unidad
+}
+
 export interface Cobro {
   id: string;
   negocioId: string;
@@ -73,6 +98,8 @@ export interface Cobro {
   anulado: boolean;
   qrId?: string;
   notas: string;
+  /** Artículos del catálogo vendidos en este cobro (si se eligieron del catálogo). */
+  items?: ItemCobro[];
 }
 
 export interface Cuota {
@@ -121,6 +148,7 @@ export interface Datos {
   usuarios: Usuario[];
   qrs: QrCobro[];
   clientes: Cliente[];
+  articulos: Articulo[];
   cobros: Cobro[];
   cuotas: Cuota[];
   pagos: Pago[];

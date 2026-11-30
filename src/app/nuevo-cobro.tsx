@@ -1,11 +1,12 @@
-// Pantalla 3. Nuevo cobro (Flujo A, y Flujo F con cuotas y abonos).
+// Pantalla 3. Nuevo cobro (Flujo A, y Flujo F con cuotas y abonos). Los artículos se eligen del catálogo.
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
-import type { Canal, MedioPago } from '@/lib/types';
+import type { Canal, ItemCobro, MedioPago } from '@/lib/types';
 import { useStore } from '@/lib/store';
 import { aCentavos, bs, esFechaValida, fechaLarga, hoy, sumarDias } from '@/lib/formato';
 import { Frecuencia } from '@/lib/logica';
+import { articulosActivos, buscarArticulos, conceptoDeItems, itemDe, totalItems } from '@/lib/catalogo';
 import { planEfectivo } from '@/lib/planes';
 import { Aviso, Boton, C, Campo, Chips, Pantalla, Tarjeta, s } from '@/ui/componentes';
 import { avisar } from '@/ui/dialogos';
@@ -40,6 +41,9 @@ export default function NuevoCobro() {
   const [anticipoTxt, setAnticipoTxt] = useState('');
   const [medioAnticipo, setMedioAnticipo] = useState<MedioPago>('efectivo');
   const [intentado, setIntentado] = useState(false);
+  const [items, setItems] = useState<ItemCobro[]>([]);
+  const [qArt, setQArt] = useState('');
+  const [conceptoEditado, setConceptoEditado] = useState(false);
 
   const cliente = datos.clientes.find((c) => c.id === clienteId);
   const coincidencias = useMemo(() => {
@@ -48,7 +52,26 @@ export default function NuevoCobro() {
     return datos.clientes.filter((c) => c.nombre.toLowerCase().includes(q) || c.celular.includes(q)).slice(0, 6);
   }, [busqueda, datos.clientes]);
 
-  const monto = aCentavos(montoTxt);
+  const resultadosArt = useMemo(
+    () => (qArt.trim() ? buscarArticulos(datos.articulos, qArt).slice(0, 6) : []),
+    [qArt, datos.articulos],
+  );
+
+  function cambiarCantidad(articuloId: string, delta: number) {
+    setItems((xs) => xs.map((i) => (i.articuloId === articuloId ? { ...i, cantidad: i.cantidad + delta } : i)).filter((i) => i.cantidad > 0));
+  }
+
+  function agregarArticulo(id: string) {
+    const a = datos.articulos.find((x) => x.id === id);
+    if (!a) return;
+    setItems((xs) => (xs.some((i) => i.articuloId === id) ? xs.map((i) => (i.articuloId === id ? { ...i, cantidad: i.cantidad + 1 } : i)) : [...xs, itemDe(a, 1)]));
+    setQArt('');
+  }
+
+  // Con artículos, el monto es la suma y el concepto se escribe solo (salvo que el usuario lo cambie).
+  const conArticulos = items.length > 0;
+  const monto = conArticulos ? totalItems(items) : aCentavos(montoTxt);
+  const conceptoFinal = conArticulos && !conceptoEditado ? conceptoDeItems(items, datos.articulos) : concepto;
   const anticipo = anticipoTxt.trim() ? aCentavos(anticipoTxt) : 0;
   const vencimiento = opVenc === 'fecha' ? fechaTxt : sumarDias(hoy(), Number(opVenc));
   const n = Math.max(2, Math.min(24, parseInt(nCuotas, 10) || 0));
@@ -56,7 +79,7 @@ export default function NuevoCobro() {
   const errores = {
     cliente: !cliente ? 'Elige o crea un cliente' : '',
     monto: !(monto > 0) ? 'Escribe un monto válido, por ejemplo 150 o 150,50' : '',
-    concepto: !concepto.trim() ? 'Escribe qué vendiste o qué servicio diste' : '',
+    concepto: !conceptoFinal.trim() ? 'Escribe qué vendiste o qué servicio diste' : '',
     fecha: opVenc === 'fecha' && (!esFechaValida(fechaTxt) || fechaTxt < hoy()) ? 'Usa el formato AAAA-MM-DD, desde hoy en adelante' : '',
     anticipo: Number.isNaN(anticipo) || (monto > 0 && anticipo >= monto) ? 'El anticipo debe ser menor al monto' : '',
   };
@@ -75,7 +98,8 @@ export default function NuevoCobro() {
     setIntentado(true);
     if (!valido || !cliente) return;
     const r = st.crearCobro({
-      clienteId: cliente.id, concepto, monto, canal, vencimiento,
+      clienteId: cliente.id, concepto: conceptoFinal, monto, canal, vencimiento,
+      items: conArticulos ? items : undefined,
       cuotas: enCuotas ? { n, frecuencia } : undefined,
       anticipo: enCuotas && anticipo > 0 ? { monto: anticipo, medio: medioAnticipo } : undefined,
     });
@@ -123,8 +147,58 @@ export default function NuevoCobro() {
       </Tarjeta>
 
       <Tarjeta>
-        <Campo etiqueta="Monto (Bs)" placeholder="0" keyboardType="decimal-pad" value={montoTxt} onChangeText={setMontoTxt} error={err('monto')} style={{ fontSize: 24, fontWeight: '800' }} />
-        <Campo etiqueta="Concepto" placeholder="Ej. Blusa bordada talla M" value={concepto} onChangeText={setConcepto} error={err('concepto')} />
+        <Text style={s.etiqueta}>Artículos</Text>
+        {items.map((i) => (
+          <View key={i.articuloId} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F3F4F6', gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontWeight: '600', color: C.texto }}>{datos.articulos.find((a) => a.id === i.articuloId)?.nombre}</Text>
+              <Text style={s.suave}>{bs(i.precio)} × {i.cantidad} = {bs(i.precio * i.cantidad)}</Text>
+            </View>
+            <Boton compacto tipo="secundario" titulo="−" onPress={() => cambiarCantidad(i.articuloId, -1)} />
+            <Text style={{ minWidth: 24, textAlign: 'center', fontWeight: '700', color: C.texto }}>{i.cantidad}</Text>
+            <Boton compacto tipo="secundario" titulo="+" onPress={() => cambiarCantidad(i.articuloId, 1)} />
+          </View>
+        ))}
+        {articulosActivos(datos.articulos).length > 0 ? (
+          <>
+            <Campo
+              etiqueta={conArticulos ? 'Agregar otro artículo' : 'Buscar en el catálogo'}
+              placeholder={`${articulosActivos(datos.articulos).length} artículos · ej. arroz 1 kg`}
+              value={qArt}
+              onChangeText={setQArt}
+              style={{ marginTop: conArticulos ? 8 : 0 }}
+            />
+            {resultadosArt.map((a) => (
+              <Pressable key={a.id} onPress={() => agregarArticulo(a.id)} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F3F4F6' }}>
+                <Text style={{ color: C.texto, flex: 1 }}>+ {a.nombre}</Text>
+                <Text style={{ fontWeight: '700', color: C.texto }}>{bs(a.precio)}</Text>
+              </Pressable>
+            ))}
+            {qArt.trim().length > 0 && resultadosArt.length === 0 && <Text style={s.suave}>No está en el catálogo.</Text>}
+          </>
+        ) : (
+          <Boton tipo="texto" titulo="Crear mi catálogo de artículos" onPress={() => router.push('/catalogo')} />
+        )}
+      </Tarjeta>
+
+      <Tarjeta>
+        {conArticulos ? (
+          <View style={{ marginBottom: 14 }}>
+            <Text style={s.etiqueta}>Monto (Bs)</Text>
+            <Text style={{ fontSize: 24, fontWeight: '800', color: C.texto }}>{bs(monto)}</Text>
+            <Text style={s.ayuda}>Suma de los artículos</Text>
+          </View>
+        ) : (
+          <Campo etiqueta="Monto (Bs)" placeholder="0" keyboardType="decimal-pad" value={montoTxt} onChangeText={setMontoTxt} error={err('monto')} style={{ fontSize: 24, fontWeight: '800' }} />
+        )}
+        <Campo
+          etiqueta="Concepto"
+          placeholder="Ej. Blusa bordada talla M"
+          value={conceptoFinal}
+          onChangeText={(t) => { setConcepto(t); setConceptoEditado(true); }}
+          error={err('concepto')}
+          multiline={conArticulos}
+        />
         <Chips etiqueta="Canal de venta" opciones={CANALES} valor={canal} onChange={setCanal} />
         <Chips<OpVenc>
           etiqueta={enCuotas ? 'Vencimiento de la primera cuota' : 'Vencimiento'}

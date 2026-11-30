@@ -50,6 +50,17 @@ create table clientes (
   creado timestamptz not null default now()
 );
 
+create table articulos (
+  id uuid primary key default gen_random_uuid(),
+  negocio_id uuid not null references negocios(id) on delete cascade,
+  nombre text not null,
+  categoria text not null default 'otros' check (categoria in ('salud','limpieza','comida','ropa','otros')),
+  precio bigint not null check (precio > 0),
+  creado date not null default current_date,
+  archivado boolean not null default false  -- borrado del catálogo pero usado en ventas
+);
+create unique index on articulos (negocio_id, lower(nombre)) where not archivado;
+
 create table cobros (
   id uuid primary key default gen_random_uuid(),
   negocio_id uuid not null references negocios(id) on delete cascade,
@@ -63,7 +74,8 @@ create table cobros (
   enlaces_anteriores text[] not null default '{}',
   anulado boolean not null default false,
   qr_id uuid references qrs(id),
-  notas text not null default ''
+  notas text not null default '',
+  items jsonb                            -- artículos vendidos: [{articuloId, cantidad, precio}]
 );
 create index on cobros (negocio_id, vencimiento);
 
@@ -107,6 +119,7 @@ alter table negocios enable row level security;
 alter table usuarios enable row level security;
 alter table qrs enable row level security;
 alter table clientes enable row level security;
+alter table articulos enable row level security;
 alter table cobros enable row level security;
 alter table cuotas enable row level security;
 alter table pagos enable row level security;
@@ -116,6 +129,7 @@ create policy propio on negocios for all using (id = mi_negocio()) with check (i
 create policy propio on usuarios for all using (negocio_id = mi_negocio()) with check (negocio_id = mi_negocio());
 create policy propio on qrs for all using (negocio_id = mi_negocio()) with check (negocio_id = mi_negocio());
 create policy propio on clientes for all using (negocio_id = mi_negocio()) with check (negocio_id = mi_negocio());
+create policy propio on articulos for all using (negocio_id = mi_negocio()) with check (negocio_id = mi_negocio());
 create policy propio on cobros for all using (negocio_id = mi_negocio()) with check (negocio_id = mi_negocio());
 create policy propio on cuotas for all
   using (exists (select 1 from cobros c where c.id = cobro_id and c.negocio_id = mi_negocio()))

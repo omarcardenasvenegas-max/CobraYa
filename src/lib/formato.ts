@@ -6,6 +6,11 @@ export function hoy(d: Date = new Date()): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/** Fecha local 'AAAA-MM-DD' de una marca de tiempo ISO (que viene en UTC). */
+export function fechaLocal(iso: string): string {
+  return hoy(new Date(iso));
+}
+
 export function parseFecha(f: string): Date {
   const [a, m, d] = f.split('-').map(Number);
   return new Date(a, m - 1, d);
@@ -92,9 +97,14 @@ export function uid(): string {
 }
 
 const ALFABETO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-/** Código corto de 6 caracteres sin letras ambiguas (cobroya.bo/p/AB12CD). */
+/**
+ * Código corto de 8 caracteres sin letras ambiguas (cobroya.bo/p/AB12CD34).
+ * Con 6 caracteres había ~1.000 millones de códigos: en la prueba de 300 negocios × 6 meses (630 mil enlaces)
+ * salieron 203 códigos repetidos entre negocios, y en el servidor el enlace es único para todos.
+ * Con 8 hay ~1,1 billones. Igual, al sincronizar, el servidor debe generar otro si el código ya existe.
+ */
 export function codigoEnlace(): string {
   let s = '';
-  for (let i = 0; i < 6; i++) s += ALFABETO[Math.floor(Math.random() * ALFABETO.length)];
+  for (let i = 0; i < 8; i++) s += ALFABETO[Math.floor(Math.random() * ALFABETO.length)];
   return s;
 }

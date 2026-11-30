@@ -35,7 +35,8 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/test-logica.mjs",
-    "simular": "node scripts/simulacion-condominios.mjs"
+    "simular": "node scripts/simulacion-condominios.mjs",
+    "simular:emprendedores": "node scripts/simular-emprendedores.mjs"
   },
   "private": true
 }
