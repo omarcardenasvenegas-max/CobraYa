@@ -44,6 +44,7 @@ Al terminar, EAS da un enlace para descargar el `.apk`. Para publicar en Play St
 | 8 | Clientes y ficha del cliente ("Recordar todo") | `src/app/(tabs)/clientes.tsx`, `src/app/cliente/` |
 | 9 | Recordatorios (cuándo, tono, plantillas, aviso diario 8:00) | `src/app/recordatorios.tsx` |
 | 10 | Más: Mi negocio y QR, Reportes, Plan, Ayuda, Cerrar sesión | `src/app/(tabs)/mas.tsx`, `negocio.tsx`, `reportes.tsx`, `plan.tsx` |
+| 12 | Catálogo de artículos (nombre, categoría, precio; cargar una lista pegada). En Nuevo cobro se eligen con cantidades y la app suma el monto | `src/app/catalogo.tsx`, `src/lib/catalogo.ts` |
 | 11 | Página de pago del cliente (QR, "Ya pagué, subir comprobante") | `src/app/p/[codigo].tsx` |
 
 Flujos A–F, los 6 estados (Pendiente, Por confirmar, Pago parcial, Vencido, Pagado, Anulado) y las reglas de negocio están en `src/lib/logica.ts`. Planes Gratis / Básico Bs 20 / Pro Bs 50 con prueba Pro de 14 días en `src/lib/planes.ts`.
@@ -60,7 +61,7 @@ supabase/       esquema de base de datos para la fase con servidor (probado en P
 scripts/        pruebas de las reglas de negocio
 ```
 
-Comandos útiles: `npm run typecheck` (revisa tipos), `npm test` (13 pruebas de reglas de negocio), `npm run simular` (prueba de carga: 5 edificios × 65 departamentos y 4 condominios × 25 casas con 6 meses de expensas, pagos y deudas) y `npm run simular:emprendedores` (300 emprendedores con 150 a 220 artículos cada uno y 30+ movimientos por turno durante 6 meses; `TURNOS=3` para negocios que atienden 24 h).
+Comandos útiles: `npm run typecheck` (revisa tipos), `npm test` (15 pruebas de reglas de negocio), `npm run simular` (prueba de carga: 5 edificios × 65 departamentos y 4 condominios × 25 casas con 6 meses de expensas, pagos y deudas) y `npm run simular:emprendedores` (300 emprendedores con 150 a 220 artículos cada uno y 30+ movimientos por turno durante 6 meses; `TURNOS=3` para negocios que atienden 24 h).
 
 ## Lo que falta para producción (necesita servidor y cuentas)
 
@@ -72,4 +73,4 @@ Esta versión guarda todo **en el teléfono** y funciona sin internet. Para lanz
 4. **Notificación cuando el cliente sube un comprobante** (push con Firebase Cloud Messaging / Expo Push).
 5. **Datos de la empresa**: dominio `cobroya.bo`, número de WhatsApp de soporte (`src/app/(tabs)/mas.tsx`) y QR bancario de CobroYa para cobrar las suscripciones (`src/app/plan.tsx`).
 
-Fase 2 (después del MVP, según el diseño): QR dinámico y conciliación automática con bancos, API de WhatsApp Business, catálogo, iOS y facturación electrónica.
+Fase 2 (después del MVP, según el diseño): QR dinámico y conciliación automática con bancos, API de WhatsApp Business, existencias (stock) del catálogo, iOS y facturación electrónica.

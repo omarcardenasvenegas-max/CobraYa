@@ -4,7 +4,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type {
-  Canal, Cliente, Cobro, ConfigRecordatorios, Datos, Negocio, Pago, PlanId, QrCobro, TipoRecordatorio,
+  Articulo, Categoria, Canal, Cliente, Cobro, ConfigRecordatorios, Datos, Negocio, Pago, PlanId, QrCobro, TipoRecordatorio,
 } from './types';
 import { CONFIG_INICIAL } from './mensajes';
 import { compactarRecordatorios } from './logica';
@@ -19,13 +19,13 @@ export type { NuevoCobro, NuevoPago };
 // enteros en cada pago, y en Android AsyncStorage tiene un tope de 6 MB en total.
 const CLAVE_V1 = 'cobroya:datos:v1';
 const PREFIJO = 'cobroya:v2:';
-const COLECCIONES = ['clientes', 'cobros', 'cuotas', 'pagos', 'recordatorios'] as const;
+const COLECCIONES = ['clientes', 'articulos', 'cobros', 'cuotas', 'pagos', 'recordatorios'] as const;
 type Coleccion = (typeof COLECCIONES)[number];
 const CLAVE_BASE = PREFIJO + 'base';
 
 /** Lo que no es una colección grande: sesión, negocio, usuarios, QR y configuración. */
 function base(d: Datos) {
-  const { clientes, cobros, cuotas, pagos, recordatorios, ...resto } = d;
+  const { clientes, articulos, cobros, cuotas, pagos, recordatorios, ...resto } = d;
   return resto;
 }
 
@@ -42,6 +42,9 @@ interface Store {
   crearCliente(c: { nombre: string; celular: string; notas?: string }): Resultado<Cliente>;
   actualizarCliente(id: string, c: Partial<Cliente>): void;
   eliminarCliente(id: string): Resultado<true>;
+  guardarArticulo(a: { id?: string; nombre: string; categoria: Categoria; precio: number }): Resultado<Articulo>;
+  eliminarArticulo(id: string): void;
+  importarArticulos(texto: string, categoriaPorDefecto?: Categoria): Resultado<{ nuevos: number; actualizados: number; errores: { linea: number; error: string }[] }>;
   crearCobro(c: NuevoCobro): Resultado<Cobro>;
   editarCobro(id: string, c: { concepto?: string; monto?: number; canal?: Canal; vencimiento?: string; notas?: string }): void;
   anularCobro(id: string): void;
@@ -153,6 +156,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     crearCliente: (c) => paso((d) => A.crearCliente(d, c)),
     actualizarCliente: (id, c) => act((d) => A.actualizarCliente(d, id, c)),
     eliminarCliente: (id) => paso((d) => A.eliminarCliente(d, id)),
+    guardarArticulo: (a) => paso((d) => A.guardarArticulo(d, a)),
+    eliminarArticulo: (id) => act((d) => A.eliminarArticulo(d, id)),
+    importarArticulos: (texto, cat) => paso((d) => A.importarArticulos(d, texto, cat)),
     crearCobro: (c) => paso((d) => A.crearCobro(d, c)),
     editarCobro: (id, c) => act((d) => A.editarCobro(d, id, c)),
     anularCobro: (id) => act((d) => A.anularCobro(d, id)),

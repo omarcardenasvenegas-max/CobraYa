@@ -1,6 +1,7 @@
 // Comprobante de venta (PDF) y reportes (PDF y CSV para Excel).
 import type { Canal, Cliente, Cobro, Datos, MedioPago, Negocio, Pago } from './types';
 import { bs, fechaLarga, hoy } from './formato';
+import { NOMBRE_CATEGORIA, ventasPorCategoria } from './catalogo';
 import { ESTADO_INFO, estadoCobro, saldo, saldoCliente, resumen, vencimientoEfectivo } from './logica';
 
 export const CANAL_NOMBRE: Record<Canal, string> = {
@@ -56,6 +57,8 @@ export function htmlReporte(d: Datos, n: Negocio): string {
     }).join('');
   const porCanal = porCanalResumen(d)
     .map((x) => `<tr><td>${CANAL_NOMBRE[x.canal]}</td><td class="r">${x.cantidad}</td><td class="r">${bs(x.porCobrar)}</td><td class="r">${bs(x.cobrado)}</td></tr>`).join('');
+  const categorias = ventasPorCategoria(d, t.slice(0, 7) + '-01')
+    .map((x) => `<tr><td>${NOMBRE_CATEGORIA[x.categoria]}</td><td class="r">${x.unidades}</td><td class="r">${bs(x.total)}</td></tr>`).join('');
   const deudores = deudoresResumen(d)
     .map((x) => `<tr><td>${esc(x.cliente.nombre)}</td><td>${esc(x.cliente.celular)}</td><td class="r">${bs(x.saldo)}</td></tr>`).join('');
   return `<html><head><meta charset="utf-8"/><style>${ESTILO}</style></head><body>
@@ -66,6 +69,7 @@ export function htmlReporte(d: Datos, n: Negocio): string {
     <div class="card"><div class="muted">Cobrado este mes</div><b style="color:#047857">${bs(r.cobradoMes)}</b></div>
   </div>
   <h2>Por canal de venta</h2><table><tr><th>Canal</th><th class="r">Cobros</th><th class="r">Por cobrar</th><th class="r">Cobrado</th></tr>${porCanal}</table>
+  ${categorias ? `<h2>Ventas del mes por categoría (artículos del catálogo)</h2><table><tr><th>Categoría</th><th class="r">Unidades</th><th class="r">Total</th></tr>${categorias}</table>` : ''}
   <h2>Deudores</h2><table><tr><th>Cliente</th><th>Celular</th><th class="r">Saldo</th></tr>${deudores}</table>
   <h2>Cobros abiertos</h2><table><tr><th>Cliente</th><th>Concepto</th><th>Canal</th><th>Vence</th><th>Estado</th><th class="r">Saldo</th></tr>${filas}</table>
   </body></html>`;

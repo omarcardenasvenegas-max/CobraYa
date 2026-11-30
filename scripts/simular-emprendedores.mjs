@@ -32,7 +32,7 @@ const CFG = {
 // =====================================================================================================
 async function principal() {
   const out = mkdtempSync(join(tmpdir(), 'cobroya-emp-'));
-  const archivos = ['formato', 'logica', 'planes', 'mensajes', 'documentos', 'acciones'].map((f) => `src/lib/${f}.ts`).join(' ');
+  const archivos = ['formato', 'logica', 'planes', 'mensajes', 'documentos', 'acciones', 'catalogo'].map((f) => `src/lib/${f}.ts`).join(' ');
   execSync(`npx tsc ${archivos} --outDir ${out} --module commonjs --target es2020 --skipLibCheck --strict --ignoreConfig`, { stdio: 'inherit' });
   writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 
@@ -140,7 +140,7 @@ async function trabajador() {
   const require = createRequire(join(out, 'x.js'));
   const mod = {
     F: require('./formato.js'), L: require('./logica.js'), P: require('./planes.js'),
-    D: require('./documentos.js'), A: require('./acciones.js'),
+    D: require('./documentos.js'), A: require('./acciones.js'), K: require('./catalogo.js'),
   };
   for (const i of usuarios) parentPort.postMessage({ tipo: 'negocio', r: simularNegocio(i, cfg, mod) });
 }
@@ -207,7 +207,7 @@ const NEGOCIOS_CLIENTE = ['Tienda', 'Pensión', 'Kiosko', 'Puesto', 'Restaurante
 // =====================================================================================================
 // Un negocio durante 6 meses
 // =====================================================================================================
-function simularNegocio(i, cfg, { F, L, P, D, A }) {
+function simularNegocio(i, cfg, { F, L, P, D, A, K }) {
   const azar = rng(cfg.semilla * 7919 + i * 104729);
   const entre = (a, b) => a + Math.floor(azar() * (b - a + 1));
   const elegir = (xs) => xs[Math.floor(azar() * xs.length)];
@@ -251,6 +251,16 @@ function simularNegocio(i, cfg, { F, L, P, D, A }) {
   d = A.guardarQr(d, { banco: elegir(['BNB', 'BancoSol', 'Banco Unión', 'BCP', 'Banco Económico']), imagen: 'file:///qr.png', tipo: 'fijo' }, ctx).datos;
   d = A.actualizarNegocio(d, { plan }); // empieza con la prueba Pro de 14 días y después queda en su plan
   d = { ...d, negocio: { ...d.negocio, fechaAlta: cfg.inicio } };
+
+  // El comerciante carga su catálogo pegando su lista de precios (una línea por artículo).
+  const CAT = { salud: 'salud', limpieza: 'limpieza', comida: 'comida', ropa: 'ropa' };
+  const texto = catalogo.map((a) => `${a.nombre}; ${F.centavosATexto(a.precio)}; ${CAT[a.rubro]}`).join('\n');
+  const imp = A.importarArticulos(d, texto, 'otros', ctx);
+  d = imp.datos;
+  if (imp.r.valor.nuevos !== catalogo.length || imp.r.valor.errores.length) throw new Error(`catálogo: ${JSON.stringify(imp.r.valor).slice(0, 300)}`);
+  const porNombre = new Map(d.articulos.map((a) => [a.nombre, a]));
+  for (const a of catalogo) a.app = porNombre.get(a.nombre);
+  const ventasMes = new Map(); // 'AAAA-MM' -> Map(categoria -> total) según el libro
 
   const PERFILES = { puntual: 50, tardio: 25, parcial: 15, moroso: 7, desaparece: 3 };
   const perfiles = new Map(); // clienteId -> perfil
@@ -301,12 +311,15 @@ function simularNegocio(i, cfg, { F, L, P, D, A }) {
     const lineas = new Map();
     const nLineas = mayorista ? entre(2, 8) : entre(1, 4);
     for (let k = 0; k < nLineas; k++) { const a = articulo(); lineas.set(a, (lineas.get(a) ?? 0) + (mayorista ? entre(2, 12) : entre(1, 3))); }
-    const items = [...lineas];
-    const monto = items.reduce((s, [a, n]) => s + a.precio * n, 0);
-    const concepto = items.map(([a, n]) => `${n}× ${a.nombre}`).join(', ');
+    // Como en la pantalla Nuevo cobro: los artículos salen del catálogo y la app arma monto y concepto.
+    const items = [...lineas].map(([a, n]) => K.itemDe(a.app, n));
+    const monto = K.totalItems(items);
+    const concepto = K.conceptoDeItems(items);
+    revisiones++;
+    if (monto !== [...lineas].reduce((s, [a, n]) => s + a.precio * n, 0)) falla('total de artículos', concepto);
     const canal = pesado({ tienda: 40, whatsapp: 35, marketplace: 15, otro: 10 });
     const plazo = elegir(mayorista ? [7, 15, 15, 30, 30] : [1, 3, 7, 7, 15, 30]);
-    const nc = { clienteId: cliente.id, concepto, monto, canal, vencimiento: F.sumarDias(hoySim, plazo) };
+    const nc = { clienteId: cliente.id, concepto, monto, canal, vencimiento: F.sumarDias(hoySim, plazo), items };
     const planHoy = P.planEfectivo(d.negocio, hoySim);
     if (planHoy.cuotas && monto >= 30000 && azar() < 0.25) nc.cuotas = { n: entre(2, 4), frecuencia: elegir(['semanal', 'quincenal', 'mensual']) };
     if (planHoy.cuotas && azar() < 0.2) nc.anticipo = { monto: Math.round((monto * entre(20, 50)) / 100 / 50) * 50, medio: elegir(['efectivo', 'qr']) };
@@ -326,6 +339,8 @@ function simularNegocio(i, cfg, { F, L, P, D, A }) {
       const pa = d.pagos[d.pagos.length - 1];
       e.pagos.set(pa.id, { monto: nc.anticipo.monto, estado: 'confirmado', fecha: hoySim });
     }
+    e.ventas = items.map((x) => [x.categoria, x.precio * x.cantidad]);
+    e.mes = hoySim.slice(0, 7);
     libro.set(c.id, e);
     if (saldoLibro(e) > 0) activos.push(c.id);
   }
@@ -523,6 +538,13 @@ function simularNegocio(i, cfg, { F, L, P, D, A }) {
     const num = (s) => Math.round(parseFloat(s.replace(',', '.')) * 100);
     const saldoCsv = csv.slice(1).map((l) => l.split(';')).filter((f) => f[6] !== 'Anulado' && f[6] !== 'Pagado').reduce((s, f) => s + num(f[9]), 0);
     igual('Excel: saldo total', saldoCsv, porCobrar);
+    // Reporte de ventas del mes por categoría (artículos del catálogo, sin anulados)
+    const porCat = new Map();
+    for (const e of libro.values()) if (!e.anulado && e.mes === mes) for (const [cat, v] of e.ventas) porCat.set(cat, (porCat.get(cat) ?? 0) + v);
+    const rep = K.ventasPorCategoria(d, mes + '-01', t);
+    igual('ventas por categoría: categorías', rep.length, porCat.size);
+    for (const x of rep) igual('ventas por categoría', x.total, porCat.get(x.categoria) ?? 0, x.categoria);
+    igual('catálogo: artículos', d.articulos.length, catalogo.length);
     return { porCobrar, vencido };
   }
 
@@ -563,7 +585,7 @@ function simularNegocio(i, cfg, { F, L, P, D, A }) {
 
   // ---------- Tamaño y tiempos con los datos finales ----------
   const tam = {};
-  for (const k of ['clientes', 'cobros', 'cuotas', 'pagos', 'recordatorios']) tam[k] = JSON.stringify(d[k]).length;
+  for (const k of ['clientes', 'articulos', 'cobros', 'cuotas', 'pagos', 'recordatorios']) tam[k] = JSON.stringify(d[k]).length;
   const ms = (fn, veces = 3) => { fn(); const t0 = performance.now(); for (let k = 0; k < veces; k++) fn(); return (performance.now() - t0) / veces; };
   const t = hoySim;
   const nuevoDatos = () => ({ ...d, pagos: [...d.pagos] }); // como después de cualquier cambio: los índices se rehacen
@@ -583,6 +605,8 @@ function simularNegocio(i, cfg, { F, L, P, D, A }) {
     'Reportes: deudores + por canal': () => { const x = nuevoDatos(); D.deudoresResumen(x); D.porCanalResumen(x); },
     'Exportar Excel (CSV)': () => D.csvCobros(nuevoDatos()),
     'Exportar PDF (HTML del reporte)': () => D.htmlReporte(nuevoDatos(), d.negocio),
+    'Catálogo: buscar "arroz 1"': () => K.buscarArticulos(d.articulos, 'arroz 1'),
+    'Reporte: ventas del mes por categoría': () => K.ventasPorCategoria(d, t.slice(0, 7) + '-01'),
     'Nueva venta (crearCobro, revisa límite)': () => A.crearCobro(nuevoDatos(), { clienteId: d.clientes[0].id, concepto: 'x', monto: 1000, canal: 'tienda', vencimiento: t }, ctx),
     'Guardar pagos (JSON.stringify)': () => JSON.stringify(d.pagos),
     'Abrir la app (JSON.parse de todo)': (() => { const s = JSON.stringify(d); return () => JSON.parse(s); })(),

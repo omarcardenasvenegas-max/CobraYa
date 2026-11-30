@@ -2,19 +2,21 @@
 // store.tsx las usa para modificar el estado, y scripts/simular-emprendedores.mjs las usa
 // para simular meses de uso con un reloj simulado.
 import type {
-  Canal, Cliente, Cobro, ConfigRecordatorios, Datos, MedioPago, Negocio, OrigenPago, Pago, PlanId, QrCobro,
+  Articulo, Canal, Categoria, Cliente, Cobro, ItemCobro, ConfigRecordatorios, Datos, MedioPago, Negocio, OrigenPago, Pago, PlanId, QrCobro,
   TipoRecordatorio,
 } from './types';
 import { codigoEnlace, hoy, sumarDias, uid } from './formato';
 import { CONFIG_INICIAL } from './mensajes';
 import { cobrosActivos, Frecuencia, generarCuotas, puedeBorrar } from './logica';
 import { planEfectivo } from './planes';
+import { leerLista, nombreRepetido, normalizar } from './catalogo';
 
 export const DATOS_VACIOS: Datos = {
   version: 1,
   usuarios: [],
   qrs: [],
   clientes: [],
+  articulos: [],
   cobros: [],
   cuotas: [],
   pagos: [],
@@ -30,6 +32,8 @@ export interface NuevoCobro {
   vencimiento: string;
   cuotas?: { n: number; frecuencia: Frecuencia };
   anticipo?: { monto: number; medio: MedioPago };
+  /** Artículos del catálogo. El monto y el concepto los arma la pantalla; aquí se guardan tal cual. */
+  items?: ItemCobro[];
 }
 
 export interface NuevoPago {
@@ -141,8 +145,68 @@ export function eliminarCliente(d: Datos, id: string): Paso<true> {
   return ok({ ...d, clientes: d.clientes.filter((y) => y.id !== id) }, true);
 }
 
+// ---------- Catálogo ----------
+
+export function guardarArticulo(
+  d: Datos, a: { id?: string; nombre: string; categoria: Categoria; precio: number }, x: Contexto = CONTEXTO_REAL,
+): Paso<Articulo> {
+  const nombre = a.nombre.trim().replace(/\s+/g, ' ');
+  if (!nombre) return falla(d, 'Escribe el nombre del artículo.');
+  if (!(a.precio > 0) || !Number.isInteger(a.precio)) return falla(d, 'Escribe un precio válido, por ejemplo 9,50.');
+  if (nombreRepetido(d.articulos, nombre, a.id)) return falla(d, `Ya tienes un artículo llamado "${nombre}".`);
+  if (a.id) {
+    const actual = d.articulos.find((y) => y.id === a.id);
+    if (!actual) return falla(d, 'No existe el artículo.');
+    const nuevo: Articulo = { ...actual, nombre, categoria: a.categoria, precio: a.precio };
+    return ok({ ...d, articulos: d.articulos.map((y) => (y.id === a.id ? nuevo : y)) }, nuevo);
+  }
+  const nuevo: Articulo = { id: x.uid(), negocioId: d.negocio?.id ?? '', nombre, categoria: a.categoria, precio: a.precio, creado: x.hoy() };
+  return ok({ ...d, articulos: [...d.articulos, nuevo] }, nuevo);
+}
+
+/** Borra un artículo del catálogo. Las ventas ya hechas lo conservan (cada cobro guarda nombre y precio). */
+export function eliminarArticulo(d: Datos, id: string): Datos {
+  return { ...d, articulos: d.articulos.filter((y) => y.id !== id) };
+}
+
+/**
+ * Carga una lista pegada ("nombre; precio; categoría" por línea). Si el artículo ya existe (mismo nombre),
+ * actualiza su precio y categoría: así sirve también para subir precios en lote.
+ */
+export function importarArticulos(
+  d: Datos, texto: string, categoriaPorDefecto: Categoria = 'otros', x: Contexto = CONTEXTO_REAL,
+): Paso<{ nuevos: number; actualizados: number; errores: { linea: number; error: string }[] }> {
+  const lineas = leerLista(texto, categoriaPorDefecto);
+  const errores = lineas.filter((l) => l.error).map((l) => ({ linea: l.linea, error: l.error! }));
+  const porNombre = new Map(d.articulos.map((a) => [normalizar(a.nombre), a]));
+  let nuevos = 0, actualizados = 0;
+  for (const l of lineas) {
+    if (l.error) continue;
+    const nombre = l.nombre.replace(/\s+/g, ' ');
+    const k = normalizar(nombre);
+    const prev = porNombre.get(k);
+    if (prev) {
+      if (prev.precio !== l.precio || prev.categoria !== l.categoria) {
+        porNombre.set(k, { ...prev, precio: l.precio, categoria: l.categoria });
+        actualizados++;
+      }
+    } else {
+      porNombre.set(k, { id: x.uid(), negocioId: d.negocio?.id ?? '', nombre, categoria: l.categoria, precio: l.precio, creado: x.hoy() });
+      nuevos++;
+    }
+  }
+  const valor = { nuevos, actualizados, errores };
+  if (!nuevos && !actualizados) return ok(d, valor);
+  return ok({ ...d, articulos: [...porNombre.values()] }, valor);
+}
+
+// ---------- Cobros ----------
+
 export function crearCobro(d: Datos, nc: NuevoCobro, x: Contexto = CONTEXTO_REAL): Paso<Cobro> {
   const t = x.hoy();
+  if (nc.items?.some((i) => !(i.cantidad > 0) || !Number.isInteger(i.cantidad))) {
+    return falla(d, 'Las cantidades deben ser números enteros mayores a cero.');
+  }
   const plan = planEfectivo(d.negocio, t);
   if (cobrosActivos(d, t).length >= plan.cobrosActivos) {
     return falla(d, `Llegaste al límite de ${plan.cobrosActivos} cobros activos de tu plan ${plan.nombre}. Cambia de plan para seguir creando cobros.`);
@@ -156,6 +220,7 @@ export function crearCobro(d: Datos, nc: NuevoCobro, x: Contexto = CONTEXTO_REAL
     monto: nc.monto, canal: nc.canal, fechaEmision: t, vencimiento: nc.vencimiento,
     enlace: x.codigo(), enlacesAnteriores: [], anulado: false, qrId: qr?.id, notas: '',
   };
+  if (nc.items?.length) cobro.items = nc.items.map((i) => ({ ...i }));
   const anticipo = nc.anticipo && nc.anticipo.monto > 0 ? nc.anticipo : undefined;
   const restante = cobro.monto - (anticipo?.monto ?? 0);
   const cuotas = nc.cuotas && nc.cuotas.n > 1

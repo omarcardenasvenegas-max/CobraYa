@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 process.env.TZ = 'America/La_Paz'; // como el celular en Bolivia (UTC−4)
 
 const out = mkdtempSync(join(tmpdir(), 'cobroya-test-'));
-execSync(`npx tsc src/lib/formato.ts src/lib/logica.ts src/lib/planes.ts src/lib/mensajes.ts src/lib/acciones.ts --outDir ${out} --module commonjs --target es2020 --skipLibCheck --strict --ignoreConfig`, { stdio: 'inherit' });
+execSync(`npx tsc src/lib/formato.ts src/lib/logica.ts src/lib/planes.ts src/lib/mensajes.ts src/lib/acciones.ts src/lib/catalogo.ts --outDir ${out} --module commonjs --target es2020 --skipLibCheck --strict --ignoreConfig`, { stdio: 'inherit' });
 writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 const require = createRequire(join(out, 'x.js'));
 const F = require('./formato.js');
@@ -17,13 +17,14 @@ const L = require('./logica.js');
 const P = require('./planes.js');
 const M = require('./mensajes.js');
 const A = require('./acciones.js');
+const K = require('./catalogo.js');
 
 let n = 0;
 const t = (nombre, fn) => { fn(); n++; console.log('✓', nombre); };
 
 const HOY = '2026-11-09';
 const base = () => ({
-  version: 1, usuarios: [], qrs: [], clientes: [{ id: 'cl1', negocioId: 'n', nombre: 'María Quispe', celular: '71234567', notas: '', creado: HOY }],
+  version: 1, usuarios: [], qrs: [], articulos: [], clientes: [{ id: 'cl1', negocioId: 'n', nombre: 'María Quispe', celular: '71234567', notas: '', creado: HOY }],
   cobros: [], cuotas: [], pagos: [], recordatorios: [], config: M.CONFIG_INICIAL,
 });
 const cobro = (o = {}) => ({ id: 'c1', negocioId: 'n', clienteId: 'cl1', concepto: 'Blusa', monto: 10000, canal: 'whatsapp',
@@ -175,6 +176,46 @@ t('acciones: el plan Básico bloquea la venta 151 con cobros abiertos', () => {
   const p = A.crearCobro(d, { clienteId: 'cl1', concepto: 'Venta', monto: 1000, canal: 'tienda', vencimiento: '2026-11-20' }, x);
   assert.equal(p.r.ok, false);
   assert.equal(p.datos, d, 'si falla no cambia nada');
+});
+
+t('catálogo: lista pegada, precios actualizados, nombres repetidos y búsqueda sin tildes', () => {
+  let k = 0;
+  const x = { hoy: () => HOY, ahora: () => new Date().toISOString(), uid: () => 'a' + k++, codigo: () => 'C' };
+  let d = base();
+  const r = A.importarArticulos(d, 'Arroz 1 kg; 9,50; comida\nLavandina 1 L\t8\tlimpieza\nJabón de tocador; 4,5\nSin precio\nPolera; 35; zapatos', 'salud', x);
+  d = r.datos;
+  assert.equal(r.r.valor.nuevos, 3);
+  assert.deepEqual(r.r.valor.errores.map((e) => e.linea), [4, 5]);
+  assert.deepEqual(d.articulos.map((a) => [a.nombre, a.precio, a.categoria]), [['Arroz 1 kg', 950, 'comida'], ['Lavandina 1 L', 800, 'limpieza'], ['Jabón de tocador', 450, 'salud']]);
+  const r2 = A.importarArticulos(d, 'arroz 1 KG; 10; comida', 'otros', x);
+  assert.equal(r2.r.valor.actualizados, 1);
+  assert.equal(r2.datos.articulos[0].precio, 1000);
+  assert.equal(r2.datos.articulos.length, 3);
+  assert.equal(A.guardarArticulo(d, { nombre: 'ARROZ 1 kg', categoria: 'comida', precio: 900 }, x).r.ok, false, 'nombre repetido');
+  assert.equal(A.guardarArticulo(d, { nombre: 'Fideo', categoria: 'comida', precio: 0 }, x).r.ok, false, 'precio cero');
+  assert.deepEqual(K.buscarArticulos(d.articulos, 'jabon toca').map((a) => a.nombre), ['Jabón de tocador']);
+  assert.deepEqual(K.buscarArticulos(d.articulos, '', 'limpieza').map((a) => a.nombre), ['Lavandina 1 L']);
+});
+
+t('catálogo: venta con artículos guarda nombre y precio del momento y suma por categoría', () => {
+  let k = 0;
+  const x = { hoy: () => HOY, ahora: () => new Date().toISOString(), uid: () => 'i' + k++, codigo: () => 'C' + k };
+  let d = { ...base(), negocio: { id: 'n', nombre: 'Tienda', rubro: '', celular: '', plan: 'pro', fechaAlta: '2026-01-01' } };
+  d = A.importarArticulos(d, 'Arroz 1 kg; 9,50; comida\nLavandina 1 L; 8; limpieza', 'otros', x).datos;
+  const [arroz, lav] = d.articulos;
+  const items = [K.itemDe(arroz, 3), K.itemDe(lav, 2)];
+  assert.equal(K.totalItems(items), 4450);
+  assert.equal(K.conceptoDeItems(items), '3× Arroz 1 kg, 2× Lavandina 1 L');
+  const p = A.crearCobro(d, { clienteId: 'cl1', concepto: K.conceptoDeItems(items), monto: K.totalItems(items), canal: 'tienda', vencimiento: '2026-11-20', items }, x);
+  assert.ok(p.r.ok);
+  d = p.datos;
+  d = A.guardarArticulo(d, { id: arroz.id, nombre: arroz.nombre, categoria: 'comida', precio: 1200 }, x).datos;
+  d = A.eliminarArticulo(d, lav.id);
+  assert.equal(d.cobros[0].items[0].precio, 950, 'el cambio de precio no toca ventas hechas');
+  assert.deepEqual(K.ventasPorCategoria(d, '2026-11-01'), [{ categoria: 'comida', total: 2850, unidades: 3 }, { categoria: 'limpieza', total: 1600, unidades: 2 }]);
+  assert.equal(A.crearCobro(d, { clienteId: 'cl1', concepto: 'x', monto: 100, canal: 'tienda', vencimiento: HOY, items: [K.itemDe(arroz, 0)] }, x).r.ok, false);
+  d = A.anularCobro(d, d.cobros[0].id);
+  assert.deepEqual(K.ventasPorCategoria(d), []);
 });
 
 console.log(`\n${n} pruebas pasaron.`);
