@@ -25,18 +25,25 @@ export function totalItems(items: ItemCobro[]): number {
 }
 
 /** "2× Arroz 1 kg, 1× Aceite 900 ml" */
-export function conceptoDeItems(items: ItemCobro[]): string {
-  return items.map((i) => `${i.cantidad}× ${i.nombre}`).join(', ');
+export function conceptoDeItems(items: ItemCobro[], arts: Articulo[]): string {
+  const m = new Map(arts.map((a) => [a.id, a]));
+  return items.map((i) => `${i.cantidad}× ${m.get(i.articuloId)?.nombre ?? 'Artículo'}`).join(', ');
 }
 
 export function itemDe(a: Articulo, cantidad: number): ItemCobro {
-  return { articuloId: a.id, nombre: a.nombre, categoria: a.categoria, cantidad, precio: a.precio };
+  return { articuloId: a.id, cantidad, precio: a.precio };
+}
+
+/** Artículos visibles en el catálogo (sin los archivados). */
+export function articulosActivos(arts: Articulo[]): Articulo[] {
+  return arts.filter((a) => !a.archivado);
 }
 
 /** Busca por palabras en cualquier orden ("aceite 900" encuentra "Aceite vegetal 900 ml"), sin importar tildes. */
 export function buscarArticulos(arts: Articulo[], texto: string, categoria?: Categoria): Articulo[] {
   const palabras = normalizar(texto).split(' ').filter(Boolean);
   return arts.filter((a) => {
+    if (a.archivado) return false;
     if (categoria && a.categoria !== categoria) return false;
     if (!palabras.length) return true;
     const n = normalizar(a.nombre);
@@ -46,7 +53,7 @@ export function buscarArticulos(arts: Articulo[], texto: string, categoria?: Cat
 
 export function nombreRepetido(arts: Articulo[], nombre: string, ignorarId?: string): boolean {
   const n = normalizar(nombre);
-  return arts.some((a) => a.id !== ignorarId && normalizar(a.nombre) === n);
+  return arts.some((a) => a.id !== ignorarId && !a.archivado && normalizar(a.nombre) === n);
 }
 
 const CATEGORIA_POR_TEXTO: Record<string, Categoria> = {
@@ -86,11 +93,13 @@ export function leerLista(texto: string, categoriaPorDefecto: Categoria = 'otros
 export interface VentaArticulo { nombre: string; categoria: Categoria; cantidad: number; total: number }
 
 export function ventasPorArticulo(d: Datos, desde?: string, hasta?: string): VentaArticulo[] {
+  const arts = new Map((d.articulos ?? []).map((a) => [a.id, a]));
   const m = new Map<string, VentaArticulo>();
   for (const c of d.cobros) {
     if (c.anulado || !c.items || (desde && c.fechaEmision < desde) || (hasta && c.fechaEmision > hasta)) continue;
     for (const i of c.items) {
-      const v = m.get(i.articuloId) ?? { nombre: i.nombre, categoria: i.categoria, cantidad: 0, total: 0 };
+      const a = arts.get(i.articuloId);
+      const v = m.get(i.articuloId) ?? { nombre: a?.nombre ?? 'Artículo borrado', categoria: a?.categoria ?? 'otros', cantidad: 0, total: 0 };
       v.cantidad += i.cantidad;
       v.total += i.cantidad * i.precio;
       m.set(i.articuloId, v);

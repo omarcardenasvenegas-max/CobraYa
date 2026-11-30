@@ -68,13 +68,17 @@ export interface Articulo {
   categoria: Categoria;
   precio: number; // centavos
   creado: string;
+  /** Borrado del catálogo pero usado en ventas: no se muestra, y sus ventas conservan nombre y categoría. */
+  archivado?: boolean;
 }
 
-/** Línea de una venta. Guarda nombre, categoría y precio del momento: si después cambia el catálogo, la venta no cambia. */
+/**
+ * Línea de una venta: el artículo, la cantidad y el precio del momento (si después sube el precio, la venta no cambia).
+ * El nombre y la categoría se leen del catálogo; por eso un artículo usado en ventas no se borra, se archiva.
+ * Se guarda lo mínimo porque cada venta puede tener muchas líneas y todo vive en el teléfono.
+ */
 export interface ItemCobro {
   articuloId: string;
-  nombre: string;
-  categoria: Categoria;
   cantidad: number;
   precio: number; // centavos por unidad
 }

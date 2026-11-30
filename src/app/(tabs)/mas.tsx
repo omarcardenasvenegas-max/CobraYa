@@ -31,7 +31,7 @@ export default function Mas() {
     <Pantalla>
       <Tarjeta estilo={{ paddingVertical: 4 }}>
         <Opcion icono="🏪" titulo="Mi negocio y QR" sub={`${n.nombre} · ${st.datos.qrs.length} QR`} onPress={() => router.push('/negocio')} />
-        <Opcion icono="📦" titulo="Catálogo de artículos" sub={`${st.datos.articulos.length} artículos · precios y categorías`} onPress={() => router.push('/catalogo')} />
+        <Opcion icono="📦" titulo="Catálogo de artículos" sub={`${st.datos.articulos.filter((x) => !x.archivado).length} artículos · precios y categorías`} onPress={() => router.push('/catalogo')} />
         <Opcion icono="🔔" titulo="Recordatorios" sub="Cuándo recordar y mensajes" onPress={() => router.push('/recordatorios')} />
         <Opcion icono="📊" titulo="Reportes" sub="Panel, deudores y exportar" onPress={() => router.push('/reportes')} />
         <Opcion icono="⭐" titulo="Plan y suscripción" sub={textoPlan} onPress={() => router.push('/plan')} />

@@ -6,7 +6,7 @@ import type { Canal, ItemCobro, MedioPago } from '@/lib/types';
 import { useStore } from '@/lib/store';
 import { aCentavos, bs, esFechaValida, fechaLarga, hoy, sumarDias } from '@/lib/formato';
 import { Frecuencia } from '@/lib/logica';
-import { buscarArticulos, conceptoDeItems, itemDe, totalItems } from '@/lib/catalogo';
+import { articulosActivos, buscarArticulos, conceptoDeItems, itemDe, totalItems } from '@/lib/catalogo';
 import { planEfectivo } from '@/lib/planes';
 import { Aviso, Boton, C, Campo, Chips, Pantalla, Tarjeta, s } from '@/ui/componentes';
 import { avisar } from '@/ui/dialogos';
@@ -71,7 +71,7 @@ export default function NuevoCobro() {
   // Con artículos, el monto es la suma y el concepto se escribe solo (salvo que el usuario lo cambie).
   const conArticulos = items.length > 0;
   const monto = conArticulos ? totalItems(items) : aCentavos(montoTxt);
-  const conceptoFinal = conArticulos && !conceptoEditado ? conceptoDeItems(items) : concepto;
+  const conceptoFinal = conArticulos && !conceptoEditado ? conceptoDeItems(items, datos.articulos) : concepto;
   const anticipo = anticipoTxt.trim() ? aCentavos(anticipoTxt) : 0;
   const vencimiento = opVenc === 'fecha' ? fechaTxt : sumarDias(hoy(), Number(opVenc));
   const n = Math.max(2, Math.min(24, parseInt(nCuotas, 10) || 0));
@@ -151,7 +151,7 @@ export default function NuevoCobro() {
         {items.map((i) => (
           <View key={i.articuloId} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F3F4F6', gap: 8 }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontWeight: '600', color: C.texto }}>{i.nombre}</Text>
+              <Text style={{ fontWeight: '600', color: C.texto }}>{datos.articulos.find((a) => a.id === i.articuloId)?.nombre}</Text>
               <Text style={s.suave}>{bs(i.precio)} × {i.cantidad} = {bs(i.precio * i.cantidad)}</Text>
             </View>
             <Boton compacto tipo="secundario" titulo="−" onPress={() => cambiarCantidad(i.articuloId, -1)} />
@@ -159,11 +159,11 @@ export default function NuevoCobro() {
             <Boton compacto tipo="secundario" titulo="+" onPress={() => cambiarCantidad(i.articuloId, 1)} />
           </View>
         ))}
-        {datos.articulos.length > 0 ? (
+        {articulosActivos(datos.articulos).length > 0 ? (
           <>
             <Campo
               etiqueta={conArticulos ? 'Agregar otro artículo' : 'Buscar en el catálogo'}
-              placeholder={`${datos.articulos.length} artículos · ej. arroz 1 kg`}
+              placeholder={`${articulosActivos(datos.articulos).length} artículos · ej. arroz 1 kg`}
               value={qArt}
               onChangeText={setQArt}
               style={{ marginTop: conArticulos ? 8 : 0 }}

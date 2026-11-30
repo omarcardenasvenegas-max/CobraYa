@@ -314,7 +314,7 @@ function simularNegocio(i, cfg, { F, L, P, D, A, K }) {
     // Como en la pantalla Nuevo cobro: los artículos salen del catálogo y la app arma monto y concepto.
     const items = [...lineas].map(([a, n]) => K.itemDe(a.app, n));
     const monto = K.totalItems(items);
-    const concepto = K.conceptoDeItems(items);
+    const concepto = K.conceptoDeItems(items, d.articulos);
     revisiones++;
     if (monto !== [...lineas].reduce((s, [a, n]) => s + a.precio * n, 0)) falla('total de artículos', concepto);
     const canal = pesado({ tienda: 40, whatsapp: 35, marketplace: 15, otro: 10 });
@@ -339,7 +339,7 @@ function simularNegocio(i, cfg, { F, L, P, D, A, K }) {
       const pa = d.pagos[d.pagos.length - 1];
       e.pagos.set(pa.id, { monto: nc.anticipo.monto, estado: 'confirmado', fecha: hoySim });
     }
-    e.ventas = items.map((x) => [x.categoria, x.precio * x.cantidad]);
+    e.ventas = [...lineas].map(([a, n]) => [CAT[a.rubro], a.precio * n]);
     e.mes = hoySim.slice(0, 7);
     libro.set(c.id, e);
     if (saldoLibro(e) > 0) activos.push(c.id);

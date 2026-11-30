@@ -4,7 +4,7 @@ import { FlatList, Pressable, Text, View } from 'react-native';
 import type { Articulo, Categoria } from '@/lib/types';
 import { useStore } from '@/lib/store';
 import { aCentavos, bs, centavosATexto } from '@/lib/formato';
-import { buscarArticulos, CATEGORIAS, NOMBRE_CATEGORIA } from '@/lib/catalogo';
+import { articulosActivos, buscarArticulos, CATEGORIAS, NOMBRE_CATEGORIA } from '@/lib/catalogo';
 import { Aviso, Boton, C, Campo, Chips, Tarjeta, Vacio, s } from '@/ui/componentes';
 import { avisar, confirmar } from '@/ui/dialogos';
 
@@ -13,7 +13,8 @@ type Modo = 'lista' | 'formulario' | 'importar';
 
 export default function Catalogo() {
   const st = useStore();
-  const arts = st.datos.articulos;
+  const todos = st.datos.articulos;
+  const arts = useMemo(() => articulosActivos(todos), [todos]);
   const [q, setQ] = useState('');
   const [filtro, setFiltro] = useState<Filtro>('todas');
   const [modo, setModo] = useState<Modo>('lista');
@@ -51,7 +52,7 @@ export default function Catalogo() {
   }
 
   function borrar(a: Articulo) {
-    confirmar('Borrar artículo', `"${a.nombre}" sale del catálogo. Las ventas que ya lo tienen no cambian.`, 'Borrar', () => {
+    confirmar('Borrar artículo', `"${a.nombre}" sale del catálogo. Las ventas que ya lo tienen lo siguen mostrando.`, 'Borrar', () => {
       st.eliminarArticulo(a.id);
       setModo('lista');
     }, true);

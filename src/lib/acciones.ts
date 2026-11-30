@@ -164,8 +164,10 @@ export function guardarArticulo(
   return ok({ ...d, articulos: [...d.articulos, nuevo] }, nuevo);
 }
 
-/** Borra un artículo del catálogo. Las ventas ya hechas lo conservan (cada cobro guarda nombre y precio). */
+/** Borra un artículo del catálogo. Si ya se vendió, se archiva: deja de verse pero sus ventas conservan nombre y categoría. */
 export function eliminarArticulo(d: Datos, id: string): Datos {
+  const usado = d.cobros.some((c) => c.items?.some((i) => i.articuloId === id));
+  if (usado) return { ...d, articulos: d.articulos.map((y) => (y.id === id ? { ...y, archivado: true } : y)) };
   return { ...d, articulos: d.articulos.filter((y) => y.id !== id) };
 }
 
@@ -178,26 +180,35 @@ export function importarArticulos(
 ): Paso<{ nuevos: number; actualizados: number; errores: { linea: number; error: string }[] }> {
   const lineas = leerLista(texto, categoriaPorDefecto);
   const errores = lineas.filter((l) => l.error).map((l) => ({ linea: l.linea, error: l.error! }));
-  const porNombre = new Map(d.articulos.map((a) => [normalizar(a.nombre), a]));
+  // Se busca por nombre: primero entre los activos; si solo hay uno archivado, vuelve al catálogo con el precio nuevo.
+  const lista = [...d.articulos];
+  const porNombre = new Map<string, number>(); // nombre normalizado -> posición en lista
+  lista.forEach((a, k) => {
+    const n = normalizar(a.nombre);
+    const prev = porNombre.get(n);
+    if (prev === undefined || (lista[prev].archivado && !a.archivado)) porNombre.set(n, k);
+  });
   let nuevos = 0, actualizados = 0;
   for (const l of lineas) {
     if (l.error) continue;
     const nombre = l.nombre.replace(/\s+/g, ' ');
     const k = normalizar(nombre);
-    const prev = porNombre.get(k);
-    if (prev) {
-      if (prev.precio !== l.precio || prev.categoria !== l.categoria) {
-        porNombre.set(k, { ...prev, precio: l.precio, categoria: l.categoria });
-        actualizados++;
+    const pos = porNombre.get(k);
+    if (pos !== undefined) {
+      const prev = lista[pos];
+      if (prev.precio !== l.precio || prev.categoria !== l.categoria || prev.archivado) {
+        lista[pos] = { ...prev, precio: l.precio, categoria: l.categoria, archivado: undefined };
+        if (prev.archivado) nuevos++; else actualizados++;
       }
     } else {
-      porNombre.set(k, { id: x.uid(), negocioId: d.negocio?.id ?? '', nombre, categoria: l.categoria, precio: l.precio, creado: x.hoy() });
+      porNombre.set(k, lista.length);
+      lista.push({ id: x.uid(), negocioId: d.negocio?.id ?? '', nombre, categoria: l.categoria, precio: l.precio, creado: x.hoy() });
       nuevos++;
     }
   }
   const valor = { nuevos, actualizados, errores };
   if (!nuevos && !actualizados) return ok(d, valor);
-  return ok({ ...d, articulos: [...porNombre.values()] }, valor);
+  return ok({ ...d, articulos: lista }, valor);
 }
 
 // ---------- Cobros ----------

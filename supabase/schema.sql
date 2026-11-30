@@ -56,9 +56,10 @@ create table articulos (
   nombre text not null,
   categoria text not null default 'otros' check (categoria in ('salud','limpieza','comida','ropa','otros')),
   precio bigint not null check (precio > 0),
-  creado date not null default current_date
+  creado date not null default current_date,
+  archivado boolean not null default false  -- borrado del catálogo pero usado en ventas
 );
-create unique index on articulos (negocio_id, lower(nombre));
+create unique index on articulos (negocio_id, lower(nombre)) where not archivado;
 
 create table cobros (
   id uuid primary key default gen_random_uuid(),
@@ -74,7 +75,7 @@ create table cobros (
   anulado boolean not null default false,
   qr_id uuid references qrs(id),
   notas text not null default '',
-  items jsonb                            -- artículos vendidos: [{articuloId, nombre, categoria, cantidad, precio}]
+  items jsonb                            -- artículos vendidos: [{articuloId, cantidad, precio}]
 );
 create index on cobros (negocio_id, vencimiento);
 
