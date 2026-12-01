@@ -122,6 +122,7 @@ function informe(rs, tTotal, fin) {
   const totNube = rs.map((r) => Object.values(r.tamNube).reduce((a, b) => a + b, 0));
   console.log(`   Con servidor (el teléfono guarda cobros abiertos y los cerrados de los últimos ${60} días):`);
   console.log(`     Total por negocio: p50 ${mb(pct(totNube, 50))} · p95 ${mb(pct(totNube, 95))} · máx ${mb(Math.max(...totNube))}`);
+  for (const k of Object.keys(rs[0].tamNube)) console.log(`       ${k.padEnd(14)} máx ${mb(Math.max(...rs.map((r) => r.tamNube[k])))}`);
   const mesNube = rs[0].tamMesNube.map((_, m) => pct(rs.map((r) => r.tamMesNube[m]), 50));
   const maxMesNube = rs[0].tamMesNube.map((_, m) => Math.max(...rs.map((r) => r.tamMesNube[m])));
   console.log(`     Crecimiento (p50 por fin de mes): ${mesNube.map(mb).join(' → ')}`);

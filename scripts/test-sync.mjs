@@ -8,12 +8,13 @@ import assert from 'node:assert/strict';
 
 process.env.TZ = 'America/La_Paz';
 const out = mkdtempSync(join(tmpdir(), 'cobroya-sync-'));
-execSync(`npx tsc src/lib/sync.ts src/lib/acciones.ts --outDir ${out} --module commonjs --target es2020 --skipLibCheck --strict --ignoreConfig --types node`, { stdio: 'inherit' });
+execSync(`npx tsc src/lib/sync.ts src/lib/acciones.ts src/lib/almacen.ts --outDir ${out} --module commonjs --target es2020 --skipLibCheck --strict --ignoreConfig --types node`, { stdio: 'inherit' });
 writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 const require = createRequire(join(out, 'x.js'));
 const S = require('./sync.js');
 const A = require('./acciones.js');
 const F = require('./formato.js');
+const G = require('./almacen.js');
 
 let n = 0;
 const t = (nombre, fn) => { fn(); n++; console.log('✓', nombre); };
@@ -151,6 +152,16 @@ t('cobrosFaltantes: un pago nuevo de un cobro que ya no está en el teléfono pi
   const { d } = negocioConDatos();
   const ajeno = F.uid();
   assert.deepEqual(S.cobrosFaltantes(d, { filas: { pagos: [{ id: 'p', cobro_id: ajeno }, { id: 'q', cobro_id: d.cobros[0].id }] }, borrados: [] }), [ajeno]);
+});
+
+t('partir: listas grandes en partes de hasta 512 KB que se vuelven a unir igual', () => {
+  const lista = Array.from({ length: 20000 }, (_, i) => ({ id: F.uid(), concepto: 'Venta de arroz y aceite ' + i, monto: i * 100 }));
+  const partes = G.partir(lista);
+  assert.ok(partes.length > 1);
+  for (const p of partes) assert.ok(p.length <= G.TOPE_PARTE);
+  assert.deepEqual(partes.flatMap((p) => JSON.parse(p)), lista);
+  assert.deepEqual(G.partir([]), ['[]']);
+  assert.ok(G.esIndice({ partes: 3 }) && !G.esIndice([]));
 });
 
 console.log(`\n${n} pruebas de sincronización OK`);

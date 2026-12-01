@@ -13,6 +13,7 @@ import { compactarRecordatorios } from './logica';
 import * as A from './acciones';
 import { DATOS_VACIOS, type NuevoCobro, type NuevoPago, type Paso, type Resultado } from './acciones';
 import { hoy } from './formato';
+import { claveParte, esIndice, partir } from './almacen';
 import { avisarComprobantes } from './notificaciones';
 import * as Srv from './servidor';
 import {
@@ -107,6 +108,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const puedeGuardar = useRef(false);
   // Datos que venían en la clave antigua (v1): se borra solo después de guardar bien en el formato nuevo.
   const borrarV1 = useRef(false);
+  // En cuántas partes está guardada cada lista grande (para borrar las que sobran al achicarse).
+  const nPartes = useRef<Partial<Record<Coleccion, number>>>({});
 
   useEffect(() => {
     (async () => {
@@ -117,7 +120,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       let migrar = false;
       if (v[CLAVE_BASE]) {
         d = { ...JSON.parse(v[CLAVE_BASE]!) } as Datos;
-        for (const c of COLECCIONES) (d as any)[c] = v[PREFIJO + c] ? JSON.parse(v[PREFIJO + c]!) : [];
+        for (const c of COLECCIONES) {
+          const crudo = v[PREFIJO + c] ? JSON.parse(v[PREFIJO + c]!) : [];
+          if (esIndice(crudo)) {
+            // Lista guardada en partes (ver almacen.ts)
+            const claves = Array.from({ length: crudo.partes }, (_, i) => claveParte(PREFIJO + c, i));
+            const partes = await AsyncStorage.multiGet(claves);
+            (d as any)[c] = partes.flatMap(([, t]) => (t ? JSON.parse(t) : []));
+            nPartes.current[c] = crudo.partes;
+          } else (d as any)[c] = crudo;
+        }
       } else {
         const t = await AsyncStorage.getItem(CLAVE_V1);
         if (t) { d = JSON.parse(t) as Datos; migrar = true; }
@@ -155,7 +167,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const b = base(datos);
       const bTexto = JSON.stringify(b);
       if (g.base !== bTexto) pares.push([CLAVE_BASE, bTexto]);
-      for (const c of COLECCIONES) if (g[c] !== datos[c]) pares.push([PREFIJO + c, JSON.stringify(datos[c])]);
+      const sobran: string[] = [];
+      const nuevasPartes: Partial<Record<Coleccion, number>> = {};
+      for (const c of COLECCIONES) {
+        if (g[c] === datos[c]) continue;
+        const partes = partir(datos[c]);
+        const antes = nPartes.current[c] ?? 1;
+        if (partes.length === 1) pares.push([PREFIJO + c, partes[0]]);
+        else {
+          pares.push([PREFIJO + c, JSON.stringify({ partes: partes.length })]);
+          partes.forEach((t, i) => pares.push([claveParte(PREFIJO + c, i), t]));
+        }
+        for (let i = partes.length === 1 ? 0 : partes.length; i < antes; i++) sobran.push(claveParte(PREFIJO + c, i));
+        nuevasPartes[c] = partes.length;
+      }
       const sTexto = JSON.stringify(syncRef.current);
       if (g.sync !== sTexto) pares.push([CLAVE_SYNC, sTexto]);
       if (!pares.length) return;
@@ -164,6 +189,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           g.base = bTexto;
           g.sync = sTexto;
           for (const c of COLECCIONES) g[c] = datos[c];
+          Object.assign(nPartes.current, nuevasPartes);
+          if (sobran.length) AsyncStorage.multiRemove(sobran).catch(() => {});
           if (borrarV1.current) {
             borrarV1.current = false;
             AsyncStorage.removeItem(CLAVE_V1).catch(() => {});
@@ -286,7 +313,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const borrarLocal = useCallback(async () => {
     syncRef.current = SYNC_INICIAL;
     fijar(DATOS_VACIOS);
-    await AsyncStorage.multiRemove([CLAVE_BASE, CLAVE_SYNC, ...COLECCIONES.map((c) => PREFIJO + c)]).catch(() => {});
+    const todas = await AsyncStorage.getAllKeys().catch(() => [] as readonly string[]);
+    await AsyncStorage.multiRemove(todas.filter((k) => k.startsWith(PREFIJO))).catch(() => {});
+    nPartes.current = {};
     guardado.current = {};
   }, [fijar]);
 

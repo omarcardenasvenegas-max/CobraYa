@@ -53,6 +53,12 @@
         {
           "color": "#0F766E"
         }
+      ],
+      [
+        "./plugins/tamano-almacen.js",
+        {
+          "megas": 50
+        }
       ]
     ],
     "scheme": "cobroya",
