@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 process.env.TZ = 'America/La_Paz'; // como el celular en Bolivia (UTC−4)
 
 const out = mkdtempSync(join(tmpdir(), 'cobroya-test-'));
-execSync(`npx tsc src/lib/formato.ts src/lib/logica.ts src/lib/planes.ts src/lib/mensajes.ts src/lib/acciones.ts src/lib/catalogo.ts --outDir ${out} --module commonjs --target es2020 --skipLibCheck --strict --ignoreConfig`, { stdio: 'inherit' });
+execSync(`npx tsc src/lib/formato.ts src/lib/logica.ts src/lib/planes.ts src/lib/mensajes.ts src/lib/acciones.ts src/lib/catalogo.ts src/lib/documentos.ts --outDir ${out} --module commonjs --target es2020 --skipLibCheck --strict --ignoreConfig`, { stdio: 'inherit' });
 writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 const require = createRequire(join(out, 'x.js'));
 const F = require('./formato.js');
@@ -18,6 +18,7 @@ const P = require('./planes.js');
 const M = require('./mensajes.js');
 const A = require('./acciones.js');
 const K = require('./catalogo.js');
+const D = require('./documentos.js');
 
 let n = 0;
 const t = (nombre, fn) => { fn(); n++; console.log('✓', nombre); };
@@ -224,6 +225,23 @@ t('catálogo: venta con artículos guarda nombre y precio del momento y suma por
   assert.equal(A.crearCobro(d, { clienteId: 'cl1', concepto: 'x', monto: 100, canal: 'tienda', vencimiento: HOY, items: [K.itemDe(arroz, 0)] }, x).r.ok, false);
   d = A.anularCobro(d, d.cobros[0].id);
   assert.deepEqual(K.ventasPorCategoria(d), []);
+});
+
+t('QA: montos inválidos no entran aunque la pantalla falle; plantillas con $ y CSV con sobrepago', () => {
+  const x = { hoy: () => HOY, ahora: () => HOY + 'T12:00:00.000Z', uid: (() => { let i = 0; return () => 'q' + ++i; })(), codigo: () => 'COD12345' };
+  const nc = { clienteId: 'cl1', concepto: 'x', canal: 'tienda', vencimiento: HOY };
+  assert.equal(A.crearCobro(base(), { ...nc, monto: 0 }, x).r.ok, false, 'monto 0');
+  assert.equal(A.crearCobro(base(), { ...nc, monto: -500 }, x).r.ok, false, 'monto negativo');
+  const pro = { ...base(), negocio: { id: 'n', nombre: 'T', rubro: '', celular: '', plan: 'pro', fechaAlta: HOY } };
+  assert.equal(A.crearCobro(pro, { ...nc, monto: 10000, cuotas: { n: 3, frecuencia: 'semanal' }, anticipo: { monto: 10000, medio: 'efectivo' } }, x).r.ok, false, 'anticipo = monto');
+  const d = A.crearCobro(base(), { ...nc, monto: 10000 }, x).datos;
+  const id = d.cobros[0].id;
+  assert.equal(A.registrarPago(d, { cobroId: id, monto: -100, fecha: HOY, medio: 'qr', origen: 'comerciante' }, x).r.ok, false, 'pago negativo');
+  assert.equal(A.registrarPago(d, { cobroId: 'no-existe', monto: 100, fecha: HOY, medio: 'qr', origen: 'comerciante' }, x).r.ok, false, 'cobro inexistente');
+  const v = { cliente: 'Ana', negocio: 'N', concepto: 'Pago $& y $1', monto: 100, saldo: 100, vencimiento: HOY, enlace: 'e' };
+  assert.equal(M.rellenar('{concepto} {concepto}', v), 'Pago $& y $1 Pago $& y $1');
+  const sobre = A.registrarPago(d, { cobroId: id, monto: 12000, fecha: HOY, medio: 'efectivo', origen: 'comerciante' }, x).datos;
+  assert.match(D.csvCobros(sobre).split('\n')[1], /;100,00;120,00;0,00;/, 'Cobrado muestra lo recibido de verdad');
 });
 
 console.log(`\n${n} pruebas pasaron.`);

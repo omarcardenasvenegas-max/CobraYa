@@ -46,14 +46,12 @@ export interface Variables {
 }
 
 export function rellenar(plantilla: string, v: Variables): string {
-  return plantilla
-    .replace(/\{cliente\}/g, primerNombre(v.cliente))
-    .replace(/\{negocio\}/g, v.negocio)
-    .replace(/\{concepto\}/g, v.concepto)
-    .replace(/\{monto\}/g, bs(v.monto))
-    .replace(/\{saldo\}/g, bs(v.saldo))
-    .replace(/\{vencimiento\}/g, fechaLarga(v.vencimiento))
-    .replace(/\{enlace\}/g, v.enlace);
+  // Con una función de reemplazo: un texto como "$&" o "$1" en el concepto o el nombre se copia tal cual.
+  const valores: Record<string, string> = {
+    cliente: primerNombre(v.cliente), negocio: v.negocio, concepto: v.concepto, monto: bs(v.monto),
+    saldo: bs(v.saldo), vencimiento: fechaLarga(v.vencimiento), enlace: v.enlace,
+  };
+  return plantilla.replace(/\{(cliente|negocio|concepto|monto|saldo|vencimiento|enlace)\}/g, (_, k: string) => valores[k]);
 }
 
 export function primerNombre(n: string): string {

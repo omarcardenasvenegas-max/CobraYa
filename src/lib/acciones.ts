@@ -215,6 +215,10 @@ export function importarArticulos(
 
 export function crearCobro(d: Datos, nc: NuevoCobro, x: Contexto = CONTEXTO_REAL): Paso<Cobro> {
   const t = x.hoy();
+  if (!(nc.monto > 0) || !Number.isInteger(nc.monto)) return falla(d, 'Escribe un monto válido, por ejemplo 150 o 150,50.');
+  if (nc.anticipo && (!Number.isInteger(nc.anticipo.monto) || nc.anticipo.monto < 0 || nc.anticipo.monto >= nc.monto)) {
+    return falla(d, 'El anticipo debe ser menor al monto.');
+  }
   if (nc.items?.some((i) => !(i.cantidad > 0) || !Number.isInteger(i.cantidad))) {
     return falla(d, 'Las cantidades deben ser números enteros mayores a cero.');
   }
@@ -297,6 +301,8 @@ export function borrarCobro(d: Datos, id: string): Paso<true> {
 }
 
 export function registrarPago(d: Datos, np: NuevoPago, x: Contexto = CONTEXTO_REAL): Paso<Pago> {
+  if (!(np.monto > 0) || !Number.isInteger(np.monto)) return falla(d, 'Monto no válido.');
+  if (!d.cobros.some((c) => c.id === np.cobroId)) return falla(d, 'No existe el cobro.');
   const p: Pago = {
     id: x.uid(), ...np,
     nroTransaccion: np.nroTransaccion?.trim() || undefined,
