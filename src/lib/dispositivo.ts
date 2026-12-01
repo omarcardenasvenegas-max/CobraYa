@@ -6,6 +6,18 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Alert, Linking, Platform } from 'react-native';
 import { celularWhatsApp, uid } from './formato';
+import { urlImagen } from './servidor';
+
+/** Imagen que está en el servidor ('sb:...' o http): se baja a un archivo temporal para poder compartirla. */
+async function aArchivoLocal(uri: string): Promise<string> {
+  if (!uri.startsWith('sb:') && !/^https?:/.test(uri)) return uri;
+  const url = await urlImagen(uri);
+  if (Platform.OS === 'web') return url;
+  const dir = new Directory(Paths.cache, 'descargas');
+  dir.create({ idempotent: true });
+  const f = await File.downloadFileAsync(url, dir, { idempotent: true });
+  return f.uri;
+}
 
 /** Guarda una copia de la imagen dentro de la app para que no se pierda si se borra de la galería. */
 async function guardarCopia(uri: string): Promise<string> {
@@ -56,6 +68,7 @@ export async function copiarTexto(texto: string): Promise<void> {
 }
 
 export async function compartirArchivo(uri: string, titulo: string, mimeType?: string): Promise<void> {
+  try { uri = await aArchivoLocal(uri); } catch { Alert.alert('Sin conexión', 'No se pudo bajar la imagen. Intenta de nuevo.'); return; }
   if (Platform.OS === 'web') {
     window.open(uri, '_blank');
     return;
@@ -98,6 +111,7 @@ export async function compartirCsv(nombre: string, contenido: string): Promise<v
 export async function imagenABase64(uri: string): Promise<string | undefined> {
   try {
     if (uri.startsWith('data:')) return uri;
+    uri = await aArchivoLocal(uri);
     if (Platform.OS === 'web') {
       const blob = await (await fetch(uri)).blob();
       return await new Promise((res) => {

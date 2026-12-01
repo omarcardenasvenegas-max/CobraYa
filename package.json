@@ -5,6 +5,7 @@
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@supabase/supabase-js": "^2.120.0",
     "expo": "~58.0.23",
     "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.15",
@@ -34,9 +35,11 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/test-logica.mjs",
+    "test": "node scripts/test-logica.mjs && node scripts/test-sync.mjs",
     "simular": "node scripts/simulacion-condominios.mjs",
-    "simular:emprendedores": "node scripts/simular-emprendedores.mjs"
+    "simular:emprendedores": "node scripts/simular-emprendedores.mjs",
+    "test:sync": "node scripts/test-sync.mjs",
+    "test:sql": "sh scripts/probar-sql.sh"
   },
   "private": true
 }

@@ -92,8 +92,19 @@ export function celularWhatsApp(cel: string): string {
   return dig;
 }
 
+/** Identificador único (UUID v4): el mismo id sirve en el teléfono y en el servidor. */
 export function uid(): string {
-  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
+    const r = (Math.random() * 16) | 0;
+    return (ch === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function esUuid(s: string | undefined): boolean {
+  return !!s && UUID.test(s);
 }
 
 const ALFABETO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
