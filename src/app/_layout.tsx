@@ -52,6 +52,8 @@ function Navegacion() {
       <Stack.Screen name="catalogo" options={{ title: 'Catálogo de artículos' }} />
       <Stack.Screen name="plan" options={{ title: 'Plan y suscripción' }} />
       <Stack.Screen name="p/[codigo]" options={{ title: 'Página de pago' }} />
+      <Stack.Screen name="privacidad" options={{ title: 'Privacidad' }} />
+      <Stack.Screen name="eliminar-cuenta" options={{ title: 'Eliminar cuenta' }} />
     </Stack>
   );
 }

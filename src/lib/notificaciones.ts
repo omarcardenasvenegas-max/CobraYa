@@ -65,3 +65,22 @@ export async function programarAvisos(d: Datos): Promise<void> {
     // Las notificaciones son una ayuda; si fallan, la pantalla "Para hoy" sigue funcionando.
   }
 }
+
+/** Aviso inmediato cuando un cliente subió comprobantes desde la página de pago (llegan al sincronizar). */
+export async function avisarComprobantes(cantidad: number): Promise<void> {
+  if (Platform.OS === 'web' || cantidad <= 0) return;
+  try {
+    const permiso = await Notifications.getPermissionsAsync();
+    if (!permiso.granted) return;
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: 'CobroYa · Comprobante recibido',
+        body: cantidad === 1 ? 'Un cliente subió su comprobante de pago. Revísalo y confírmalo.' : `${cantidad} clientes subieron comprobantes de pago. Revísalos y confírmalos.`,
+        data: { ruta: '/cobros' },
+      },
+      trigger: null,
+    });
+  } catch {
+    // Si falla, el comprobante igual aparece en "Por confirmar".
+  }
+}

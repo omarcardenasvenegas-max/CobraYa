@@ -18,11 +18,25 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "bo.cobroya.app"
+      "package": "bo.cobroya.app",
+      "permissions": [
+        "android.permission.READ_CONTACTS",
+        "android.permission.CAMERA",
+        "android.permission.POST_NOTIFICATIONS"
+      ],
+      "blockedPermissions": [
+        "android.permission.WRITE_CONTACTS",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
-      "output": "single"
+      "output": "single",
+      "name": "CobroYa · Página de pago",
+      "shortName": "CobroYa",
+      "lang": "es",
+      "themeColor": "#0F766E"
     },
     "plugins": [
       "expo-router",
@@ -39,11 +53,18 @@
         {
           "color": "#0F766E"
         }
+      ],
+      [
+        "./plugins/tamano-almacen.js",
+        {
+          "megas": 50
+        }
       ]
     ],
     "scheme": "cobroya",
     "experiments": {
       "typedRoutes": false
-    }
+    },
+    "description": "Registra quién te debe, cobra con el QR de tu banco por WhatsApp y concilia los pagos."
   }
 }
