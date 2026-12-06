@@ -2,7 +2,7 @@ import type { Cobro } from '@/lib/types';
 import { useStore } from '@/lib/store';
 import { abrirWhatsApp } from '@/lib/dispositivo';
 import { enlacePago, rellenar } from '@/lib/mensajes';
-import { saldo, tipoRecordatorio, vencimientoEfectivo } from '@/lib/logica';
+import { montoExigible, tipoRecordatorio, vencimientoEfectivo } from '@/lib/logica';
 import { avisar } from './dialogos';
 
 /** Devuelve una función que abre WhatsApp con la plantilla adecuada (antes, el día o vencido) y registra el envío. */
@@ -20,7 +20,7 @@ export function useRecordar() {
     const tipo = tipoRecordatorio(venc);
     const texto = rellenar(d.config.plantillas[tipo], {
       cliente: cl.nombre, negocio: d.negocio.nombre, concepto: c.concepto, monto: c.monto,
-      saldo: saldo(d, c), vencimiento: venc, enlace: enlacePago(c),
+      saldo: montoExigible(d, c), vencimiento: venc, enlace: enlacePago(c),
     });
     const ok = await abrirWhatsApp(cl.celular, texto);
     if (ok) st.registrarRecordatorio(c.id, tipo);

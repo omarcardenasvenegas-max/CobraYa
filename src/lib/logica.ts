@@ -1,6 +1,6 @@
 // Reglas de negocio del MVP. Funciones puras: sin React ni APIs del teléfono, para poder probarlas.
 import type {
-  Cobro, ConfigRecordatorios, Cuota, Datos, EstadoCobro, Pago, TipoRecordatorio,
+  Cobro, ConfigRecordatorios, Cuota, Datos, EstadoCobro, Pago, Recordatorio, TipoRecordatorio,
 } from './types';
 import { diasEntre, hoy, sumarDias } from './formato';
 
@@ -13,21 +13,62 @@ export const ESTADO_INFO: Record<EstadoCobro, { nombre: string; color: string; f
   anulado: { nombre: 'Anulado', color: '#4B5563', fondo: '#E5E7EB' },
 };
 
+// ---------- Índices por cobro y por cliente ----------
+// Con cientos de clientes y miles de pagos (p. ej. un condominio con 6 meses de expensas), recorrer todo
+// d.pagos para cada cobro hacía que el panel y las listas tardaran segundos. Los índices se guardan en caché
+// por arreglo: el store siempre crea arreglos nuevos al cambiar datos, así que la caché se invalida sola.
+// También se reconstruye si cambia el largo del arreglo (por si alguien hace push sobre el mismo arreglo).
+// Las listas guardan los mismos objetos, así que un cambio de estado de un pago se ve igual.
+
+interface Entrada<T> { n: number; m: Map<string, T[]> }
+
+function indexar<T>(cache: WeakMap<T[], Entrada<T>>, arr: T[], clave: (x: T) => string): Map<string, T[]> {
+  let e = cache.get(arr);
+  if (!e || e.n !== arr.length) {
+    const m = new Map<string, T[]>();
+    for (const x of arr) {
+      const k = clave(x);
+      const l = m.get(k);
+      if (l) l.push(x);
+      else m.set(k, [x]);
+    }
+    e = { n: arr.length, m };
+    cache.set(arr, e);
+  }
+  return e.m;
+}
+
+const cachePagos = new WeakMap<Pago[], Entrada<Pago>>();
+const cacheCuotas = new WeakMap<Cuota[], Entrada<Cuota>>();
+const cacheCobros = new WeakMap<Cobro[], Entrada<Cobro>>();
+const VACIO: never[] = [];
+
+function pagosIdx(d: Datos, cobroId: string): Pago[] {
+  return indexar(cachePagos, d.pagos, (p) => p.cobroId).get(cobroId) ?? VACIO;
+}
+
+function cuotasIdx(d: Datos, cobroId: string): Cuota[] {
+  return indexar(cacheCuotas, d.cuotas, (q) => q.cobroId).get(cobroId) ?? VACIO;
+}
+
+/** Cobros de un cliente (todos, incluidos pagados y anulados). */
+export function cobrosDeCliente(d: Datos, clienteId: string): Cobro[] {
+  return indexar(cacheCobros, d.cobros, (c) => c.clienteId).get(clienteId) ?? VACIO;
+}
+
 export function pagosDe(d: Datos, cobroId: string): Pago[] {
-  return d.pagos
-    .filter((p) => p.cobroId === cobroId)
-    .sort((a, b) => (a.registrado < b.registrado ? 1 : -1));
+  return [...pagosIdx(d, cobroId)].sort((a, b) => (a.registrado < b.registrado ? 1 : -1));
 }
 
 export function cuotasDe(d: Datos, cobroId: string): Cuota[] {
-  return d.cuotas.filter((c) => c.cobroId === cobroId).sort((a, b) => a.numero - b.numero);
+  return [...cuotasIdx(d, cobroId)].sort((a, b) => a.numero - b.numero);
 }
 
 /** Suma de pagos confirmados. Un pago por confirmar no reduce el saldo. */
 export function cobrado(d: Datos, cobroId: string): number {
-  return d.pagos
-    .filter((p) => p.cobroId === cobroId && p.estado === 'confirmado')
-    .reduce((s, p) => s + p.monto, 0);
+  let s = 0;
+  for (const p of pagosIdx(d, cobroId)) if (p.estado === 'confirmado') s += p.monto;
+  return s;
 }
 
 export function saldo(d: Datos, c: Cobro): number {
@@ -71,8 +112,20 @@ export function vencimientoEfectivo(d: Datos, c: Cobro, ref: string = hoy()): st
   return c.vencimiento;
 }
 
+/**
+ * Lo que el cliente debe pagar ya: en un cobro en cuotas, las cuotas vencidas más la próxima;
+ * sin cuotas, todo el saldo. Es el monto que va en el recordatorio ("hoy vence tu pago de ...").
+ */
+export function montoExigible(d: Datos, c: Cobro, ref: string = hoy()): number {
+  const cuotas = cuotasCalculadas(d, c.id, ref);
+  if (!cuotas.length) return saldo(d, c);
+  const prox = vencimientoEfectivo(d, c, ref);
+  const limite = prox > ref ? prox : ref;
+  return cuotas.filter((q) => q.vencimiento <= limite).reduce((s, q) => s + q.saldo, 0);
+}
+
 export function tienePagoPorConfirmar(d: Datos, cobroId: string): boolean {
-  return d.pagos.some((p) => p.cobroId === cobroId && p.estado === 'por_confirmar');
+  return pagosIdx(d, cobroId).some((p) => p.estado === 'por_confirmar');
 }
 
 export function estadoCobro(d: Datos, c: Cobro, ref: string = hoy()): EstadoCobro {
@@ -140,7 +193,7 @@ export function buscarDuplicado(
 ): Pago | undefined {
   const cobro = d.cobros.find((c) => c.id === cobroId);
   if (!cobro) return undefined;
-  const cobrosCliente = new Set(d.cobros.filter((c) => c.clienteId === cobro.clienteId).map((c) => c.id));
+  const cobrosCliente = new Set(cobrosDeCliente(d, cobro.clienteId).map((c) => c.id));
   const nro = nuevo.nroTransaccion?.trim();
   return d.pagos.find((p) => {
     if (p.id === ignorarPagoId || p.estado === 'rechazado') return false;
@@ -178,6 +231,23 @@ export function ultimoRecordatorio(d: Datos, cobroId: string) {
     .sort((a, b) => ((a.fechaEnvio ?? '') < (b.fechaEnvio ?? '') ? 1 : -1))[0];
 }
 
+const DIAS_HISTORIAL_RECORDATORIOS = 60;
+
+/**
+ * Los recordatorios crecen sin parar (un cobro vencido se recuerda cada pocos días). Se guarda el historial
+ * de los últimos 60 días y, de lo anterior, solo el último envío de cada cobro (lo que muestra la app).
+ */
+export function compactarRecordatorios(rs: Recordatorio[], ref: string = hoy()): Recordatorio[] {
+  const corte = sumarDias(ref, -DIAS_HISTORIAL_RECORDATORIOS);
+  const ultimo = new Map<string, Recordatorio>();
+  for (const r of rs) {
+    const prev = ultimo.get(r.cobroId);
+    if (!prev || (r.fechaEnvio ?? '') > (prev.fechaEnvio ?? '')) ultimo.set(r.cobroId, r);
+  }
+  const quedan = rs.filter((r) => (r.fechaEnvio ?? r.fechaProgramada) >= corte || ultimo.get(r.cobroId) === r);
+  return quedan.length === rs.length ? rs : quedan;
+}
+
 // ---------- Panel y reportes ----------
 
 export interface Resumen {
@@ -207,8 +277,8 @@ export function resumen(d: Datos, ref: string = hoy()): Resumen {
 }
 
 export function saldoCliente(d: Datos, clienteId: string, ref: string = hoy()): number {
-  return d.cobros
-    .filter((c) => c.clienteId === clienteId && esActivo(estadoCobro(d, c, ref)))
+  return cobrosDeCliente(d, clienteId)
+    .filter((c) => esActivo(estadoCobro(d, c, ref)))
     .reduce((s, c) => s + saldo(d, c), 0);
 }
 

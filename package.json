@@ -34,7 +34,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/test-logica.mjs"
+    "test": "node scripts/test-logica.mjs",
+    "simular": "node scripts/simulacion-condominios.mjs"
   },
   "private": true
 }

@@ -8,10 +8,24 @@ import type {
 } from './types';
 import { codigoEnlace, hoy, sumarDias, uid } from './formato';
 import { CONFIG_INICIAL } from './mensajes';
-import { cobrosActivos, Frecuencia, generarCuotas, puedeBorrar } from './logica';
+import { cobrosActivos, compactarRecordatorios, Frecuencia, generarCuotas, puedeBorrar } from './logica';
 import { planEfectivo } from './planes';
 
-const CLAVE = 'cobroya:datos:v1';
+// Los datos se guardan en varias claves (una por colección grande) y solo se reescribe lo que cambió.
+// Antes todo iba en una sola clave: con 425 unidades y 6 meses de expensas eran ~3 MB que se reescribían
+// enteros en cada pago, y en Android AsyncStorage tiene un tope de 6 MB en total.
+const CLAVE_V1 = 'cobroya:datos:v1';
+const PREFIJO = 'cobroya:v2:';
+const COLECCIONES = ['clientes', 'cobros', 'cuotas', 'pagos', 'recordatorios'] as const;
+type Coleccion = (typeof COLECCIONES)[number];
+const CLAVE_BASE = PREFIJO + 'base';
+
+/** Lo que no es una colección grande: sesión, negocio, usuarios, QR y configuración. */
+function base(d: Datos) {
+  const { clientes, cobros, cuotas, pagos, recordatorios, ...resto } = d;
+  return resto;
+}
+
 
 export const DATOS_VACIOS: Datos = {
   version: 1,
@@ -82,22 +96,64 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const ref = useRef(datos);
   ref.current = datos;
 
+  // Qué se guardó por última vez de cada parte (por referencia), para escribir solo lo que cambió.
+  const guardado = useRef<Partial<Record<Coleccion | 'base', unknown>>>({});
+  // Si la lectura falla, no se guarda nada: así un error al abrir nunca borra los datos que ya estaban.
+  const puedeGuardar = useRef(false);
+  // Datos que venían en la clave antigua (v1): se borra solo después de guardar bien en el formato nuevo.
+  const borrarV1 = useRef(false);
+
   useEffect(() => {
-    AsyncStorage.getItem(CLAVE)
-      .then((t) => {
-        if (t) {
-          const d = JSON.parse(t) as Datos;
-          setDatos({ ...DATOS_VACIOS, ...d, config: { ...CONFIG_INICIAL, ...d.config } });
+    (async () => {
+      const claves = [CLAVE_BASE, ...COLECCIONES.map((c) => PREFIJO + c)];
+      const pares = await AsyncStorage.multiGet(claves);
+      const v = Object.fromEntries(pares);
+      let d: Datos | undefined;
+      let migrar = false;
+      if (v[CLAVE_BASE]) {
+        d = { ...JSON.parse(v[CLAVE_BASE]!) } as Datos;
+        for (const c of COLECCIONES) (d as any)[c] = v[PREFIJO + c] ? JSON.parse(v[PREFIJO + c]!) : [];
+      } else {
+        const t = await AsyncStorage.getItem(CLAVE_V1);
+        if (t) { d = JSON.parse(t) as Datos; migrar = true; }
+      }
+      if (d) {
+        const nuevo: Datos = { ...DATOS_VACIOS, ...d, config: { ...CONFIG_INICIAL, ...d.config } };
+        nuevo.recordatorios = compactarRecordatorios(nuevo.recordatorios ?? []);
+        if (!migrar) {
+          // Lo leído ya está guardado tal cual (salvo que se haya compactado algo).
+          for (const c of COLECCIONES) if (nuevo[c] === (d as any)[c]) guardado.current[c] = nuevo[c];
         }
-      })
-      .catch(() => {})
+        ref.current = nuevo;
+        setDatos(nuevo);
+      }
+      puedeGuardar.current = true;
+      borrarV1.current = migrar;
+    })()
+      .catch((e) => { console.warn('CobroYa: no se pudieron leer los datos guardados', e); })
       .finally(() => setCargado(true));
   }, []);
 
   useEffect(() => {
-    if (!cargado) return;
+    if (!cargado || !puedeGuardar.current) return;
     const t = setTimeout(() => {
-      AsyncStorage.setItem(CLAVE, JSON.stringify(datos)).catch(() => {});
+      const g = guardado.current;
+      const pares: [string, string][] = [];
+      const b = base(datos);
+      const bTexto = JSON.stringify(b);
+      if (g.base !== bTexto) pares.push([CLAVE_BASE, bTexto]);
+      for (const c of COLECCIONES) if (g[c] !== datos[c]) pares.push([PREFIJO + c, JSON.stringify(datos[c])]);
+      if (!pares.length) return;
+      AsyncStorage.multiSet(pares)
+        .then(() => {
+          g.base = bTexto;
+          for (const c of COLECCIONES) g[c] = datos[c];
+          if (borrarV1.current) {
+            borrarV1.current = false;
+            AsyncStorage.removeItem(CLAVE_V1).catch(() => {});
+          }
+        })
+        .catch((e) => console.warn('CobroYa: no se pudieron guardar los datos', e));
     }, 250);
     return () => clearTimeout(t);
   }, [datos, cargado]);
