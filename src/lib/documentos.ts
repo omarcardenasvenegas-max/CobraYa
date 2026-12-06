@@ -2,7 +2,7 @@
 import type { Canal, Cliente, Cobro, Datos, MedioPago, Negocio, Pago } from './types';
 import { bs, fechaLarga, hoy } from './formato';
 import { NOMBRE_CATEGORIA, ventasPorCategoria } from './catalogo';
-import { ESTADO_INFO, estadoCobro, saldo, saldoCliente, resumen, vencimientoEfectivo } from './logica';
+import { cobrado, ESTADO_INFO, estadoCobro, saldo, saldoCliente, resumen, vencimientoEfectivo } from './logica';
 
 export const CANAL_NOMBRE: Record<Canal, string> = {
   whatsapp: 'WhatsApp', marketplace: 'Marketplace', tienda: 'Tienda', otro: 'Otro',
@@ -111,7 +111,7 @@ export function csvCobros(d: Datos): string {
     const num = (x: number) => (x / 100).toFixed(2).replace('.', ',');
     return [
       cl?.nombre ?? '', cl?.celular ?? '', c.concepto, CANAL_NOMBRE[c.canal], c.fechaEmision, vencimientoEfectivo(d, c),
-      ESTADO_INFO[estadoCobro(d, c)].nombre, num(c.monto), num(c.monto - s), num(s), 'cobroya.bo/p/' + c.enlace,
+      ESTADO_INFO[estadoCobro(d, c)].nombre, num(c.monto), num(cobrado(d, c.id)), num(s), 'cobroya.bo/p/' + c.enlace,
     ];
   });
   return [cab, ...filas].map((f) => f.map(csvCampo).join(';')).join('\n');
