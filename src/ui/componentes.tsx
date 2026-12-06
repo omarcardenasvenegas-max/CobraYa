@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle,
 } from 'react-native';
@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Cobro, Datos, EstadoCobro } from '@/lib/types';
 import { ESTADO_INFO, estadoCobro, saldo, vencimientoEfectivo } from '@/lib/logica';
 import { bs, textoVencimiento } from '@/lib/formato';
+import { urlImagen } from '@/lib/servidor';
 
 export const C = {
   primario: '#0F766E',
@@ -176,9 +177,23 @@ export function Aviso({ texto, tipo = 'info' }: { texto: string; tipo?: 'info' |
   );
 }
 
+/** Uri que se puede mostrar: las imágenes que están solo en el servidor ("sb:...") se convierten en URL. */
+export function useUriVisible(uri?: string): string | undefined {
+  const [url, setUrl] = useState(uri?.startsWith('sb:') ? undefined : uri);
+  useEffect(() => {
+    let vivo = true;
+    if (!uri?.startsWith('sb:')) { setUrl(uri); return; }
+    urlImagen(uri).then((u) => { if (vivo) setUrl(u || undefined); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [uri]);
+  return url;
+}
+
 export function Imagen({ uri, alto = 220, estilo }: { uri?: string; alto?: number; estilo?: ViewStyle }) {
+  const visible = useUriVisible(uri);
   if (!uri) return null;
-  return <Image source={{ uri }} style={[{ width: '100%', height: alto, borderRadius: 10, backgroundColor: '#eee' }, estilo as object]} resizeMode="contain" />;
+  if (!visible) return <View style={[{ width: '100%', height: alto, borderRadius: 10, backgroundColor: '#eee', alignItems: 'center', justifyContent: 'center' }, estilo]}><ActivityIndicator color={C.primario} /></View>;
+  return <Image source={{ uri: visible }} style={[{ width: '100%', height: alto, borderRadius: 10, backgroundColor: '#eee' }, estilo as object]} resizeMode="contain" />;
 }
 
 export function Dato({ etiqueta, valor, color }: { etiqueta: string; valor: string; color?: string }) {

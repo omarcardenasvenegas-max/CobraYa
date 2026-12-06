@@ -57,20 +57,43 @@ Reglas implementadas: Vencido se calcula solo; el saldo solo baja con pagos conf
 src/app/        pantallas (cada archivo es una ruta de Expo Router)
 src/lib/        modelo de datos, reglas de negocio, mensajes, planes, PDF/Excel, notificaciones
 src/ui/         componentes visuales comunes
-supabase/       esquema de base de datos para la fase con servidor (probado en PostgreSQL 16)
+supabase/       migraciones de la base de datos (Supabase) y pruebas de seguridad
 scripts/        pruebas de las reglas de negocio
 ```
 
 Comandos útiles: `npm run typecheck` (revisa tipos), `npm test` (15 pruebas de reglas de negocio), `npm run simular` (prueba de carga: 5 edificios × 65 departamentos y 4 condominios × 25 casas con 6 meses de expensas, pagos y deudas) y `npm run simular:emprendedores` (300 emprendedores con 150 a 220 artículos cada uno y 30+ movimientos por turno durante 6 meses; `TURNOS=3` para negocios que atienden 24 h).
 
-## Lo que falta para producción (necesita servidor y cuentas)
+## Servidor (Supabase) y sincronización
 
-Esta versión guarda todo **en el teléfono** y funciona sin internet. Para lanzar hacen falta:
+La app sigue funcionando sin internet: cada cambio se guarda primero en el teléfono y se sube cuando hay conexión
+(al abrir la app, al volver a ella, cada minuto y 2 segundos después de cada cambio). Lo que cambió en el servidor
+(otro teléfono del negocio, comprobantes que subió un cliente, el plan que activó CobroYa) se baja y se mezcla.
+El teléfono guarda los cobros abiertos y los cerrados de los últimos 60 días; el historial completo vive en el
+servidor y se usa al exportar. Así el tamaño en el teléfono deja de crecer (Android limita AsyncStorage a ~6 MB).
 
-1. **Servidor Supabase**: crear el proyecto, ejecutar `supabase/schema.sql`, crear los buckets `qrs`, `logos` y `comprobantes`, y sincronizar los datos desde `src/lib/store.tsx`.
-2. **Código por SMS o WhatsApp** al registrarse (hoy el código se muestra en pantalla). Supabase Auth con un proveedor de SMS (por ejemplo Twilio).
-3. **Página de pago pública en `cobroya.bo/p/CODIGO`**: la misma pantalla `src/app/p/[codigo].tsx` se publica como web (`npx expo export -p web`) y lee el cobro con la función `pagina_pago` del esquema. Hoy funciona como vista previa dentro de la app.
-4. **Notificación cuando el cliente sube un comprobante** (push con Firebase Cloud Messaging / Expo Push).
-5. **Datos de la empresa**: dominio `cobroya.bo`, número de WhatsApp de soporte (`src/app/(tabs)/mas.tsx`) y QR bancario de CobroYa para cobrar las suscripciones (`src/app/plan.tsx`).
+| Archivo | Qué hace |
+|---------|----------|
+| `supabase/migrations/` | Base de datos: tablas, seguridad por negocio (RLS), página de pago pública, imágenes, planes, eliminar cuenta |
+| `supabase/pruebas/seguridad.sql` | Pruebas de seguridad (`npm run test:sql`, necesita PostgreSQL local) |
+| `src/lib/sync.ts` | Reglas de sincronización (funciones puras, `npm run test:sync`) |
+| `src/lib/servidor.ts` | Conexión con Supabase: código SMS, subir/bajar, imágenes, página de pago |
+| `src/lib/empresa.ts` | Datos de la empresa: dominio web, WhatsApp y correo de soporte |
 
-Fase 2 (después del MVP, según el diseño): QR dinámico y conciliación automática con bancos, API de WhatsApp Business, existencias (stock) del catálogo, iOS y facturación electrónica.
+Sin las variables `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_KEY` la app funciona como antes, solo en el
+teléfono. Para desarrollar con servidor: `cp .env.example .env.local`. Los builds de EAS ya las traen (`eas.json`).
+
+**Activar un plan pagado:** el comerciante paga con el QR de CobroYa y sube el comprobante en Más › Plan. En el editor
+SQL de Supabase: `select * from solicitudes_pendientes;` y luego `select aprobar_solicitud('<id>');`
+(o `rechazar_solicitud`). La app recibe el plan en su siguiente sincronización. El QR de CobroYa se sube una vez al
+bucket público `qrs` con el nombre `cobroya/suscripcion.png`.
+
+**Página web (pago, privacidad, eliminar cuenta):** `npx expo export -p web` genera `dist/`; se publica con
+`npx eas-cli@latest deploy --prod` (o cualquier hosting estático que devuelva `index.html` para toda ruta). La dirección
+va en `EXPO_PUBLIC_URL_WEB` (eas.json).
+
+## Lo que falta para producción
+
+Ver el checklist de lanzamiento. En resumen, lo que necesita cuentas de Omar: proveedor de SMS en Supabase,
+dominio y hosting de la página web, cuenta de Google Play, QR bancario de CobroYa y número de WhatsApp de soporte.
+
+Fase 2 (después del MVP, según el diseño): QR dinámico y conciliación automática con bancos, API de WhatsApp Business, push en segundo plano, iOS y facturación electrónica.

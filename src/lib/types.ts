@@ -27,6 +27,8 @@ export interface Negocio {
   celular: string;
   plan: PlanId;
   fechaAlta: string; // inicio de la prueba Pro de 14 días
+  /** Hasta cuándo está pagado el plan (lo pone CobroYa al verificar el pago). Pasada la fecha, rige Gratis. */
+  planVence?: string;
   /** Solicitud de cambio de plan pagada por QR y pendiente de verificación. */
   solicitudPlan?: { plan: PlanId; periodo: 'mensual' | 'anual'; comprobante?: string; fecha: string };
 }

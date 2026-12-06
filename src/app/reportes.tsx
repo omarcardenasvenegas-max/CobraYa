@@ -1,6 +1,8 @@
 // Panel y reportes: total por cobrar, vencido, cobrado del mes, deudores; exportar a Excel o PDF.
 import { router } from 'expo-router';
-import { Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Text, View } from 'react-native';
+import type { Datos } from '@/lib/types';
 import { useStore } from '@/lib/store';
 import { resumen } from '@/lib/logica';
 import { bs, hoy } from '@/lib/formato';
@@ -11,7 +13,16 @@ import { NOMBRE_CATEGORIA, ventasPorArticulo, ventasPorCategoria } from '@/lib/c
 import { Aviso, Boton, C, Dato, Pantalla, Tarjeta, Titulo, Vacio, s } from '@/ui/componentes';
 
 export default function Reportes() {
-  const { datos } = useStore();
+  const st = useStore();
+  const { datos } = st;
+  const [ocupado, setOcupado] = useState(false);
+  /** Exporta con todo el historial (el teléfono guarda solo lo reciente; lo antiguo está en la nube). */
+  async function conHistorial(fn: (d: Datos) => Promise<void>) {
+    setOcupado(true);
+    let d = datos;
+    try { d = await st.historialCompleto(); } catch { Alert.alert('Sin conexión', 'Se exporta solo lo guardado en este teléfono (últimos 60 días de cobros cerrados).'); }
+    try { await fn(d); } finally { setOcupado(false); }
+  }
   const r = resumen(datos);
   const plan = planEfectivo(datos.negocio);
   const canales = porCanalResumen(datos);
@@ -31,8 +42,8 @@ export default function Reportes() {
 
       {plan.exportar ? (
         <View style={s.fila2}>
-          <Boton estilo={{ flex: 1 }} tipo="secundario" titulo="Exportar Excel" onPress={() => compartirCsv(`cobroya-${hoy()}.csv`, csvCobros(datos))} />
-          <Boton estilo={{ flex: 1 }} tipo="secundario" titulo="Exportar PDF" onPress={() => compartirPdf(htmlReporte(datos, datos.negocio!), 'Reporte de cobros')} />
+          <Boton estilo={{ flex: 1 }} tipo="secundario" titulo={ocupado ? 'Preparando…' : 'Exportar Excel'} deshabilitado={ocupado} onPress={() => conHistorial((d) => compartirCsv(`cobroya-${hoy()}.csv`, csvCobros(d)))} />
+          <Boton estilo={{ flex: 1 }} tipo="secundario" titulo="Exportar PDF" deshabilitado={ocupado} onPress={() => conHistorial((d) => compartirPdf(htmlReporte(d, d.negocio!), 'Reporte de cobros'))} />
         </View>
       ) : (
         <Aviso tipo="alerta" texto="Exportar a Excel y PDF está disponible desde el plan Básico." />

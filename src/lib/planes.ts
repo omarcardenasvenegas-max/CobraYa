@@ -56,6 +56,7 @@ export function diasPruebaRestantes(n: Negocio, ref: string = hoy()): number {
 export function planEfectivo(n: Negocio | undefined, ref: string = hoy()): Plan {
   if (!n) return PLANES.gratis;
   if (enPrueba(n, ref)) return PLANES.pro;
+  if (n.plan !== 'gratis' && n.planVence && n.planVence < ref) return PLANES.gratis;
   return PLANES[n.plan];
 }
 

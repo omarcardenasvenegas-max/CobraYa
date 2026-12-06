@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 
 const SRC = process.env.COBROYA_SRC ?? 'src/lib';
 const out = mkdtempSync(join(tmpdir(), 'cobroya-sim-'));
-execSync(`npx tsc ${['formato', 'logica', 'planes', 'mensajes', 'documentos'].map((f) => join(SRC, f + '.ts')).join(' ')} --outDir ${out} --module commonjs --target es2020 --skipLibCheck --strict --ignoreConfig`, { stdio: 'inherit' });
+execSync(`npx tsc ${['formato', 'logica', 'planes', 'mensajes', 'documentos'].map((f) => join(SRC, f + '.ts')).join(' ')} --outDir ${out} --module commonjs --target es2020 --skipLibCheck --strict --ignoreConfig --types node`, { stdio: 'inherit' });
 writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 const require = createRequire(join(out, 'x.js'));
 const F = require('./formato.js');

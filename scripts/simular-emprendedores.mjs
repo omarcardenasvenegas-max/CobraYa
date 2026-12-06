@@ -32,8 +32,8 @@ const CFG = {
 // =====================================================================================================
 async function principal() {
   const out = mkdtempSync(join(tmpdir(), 'cobroya-emp-'));
-  const archivos = ['formato', 'logica', 'planes', 'mensajes', 'documentos', 'acciones', 'catalogo'].map((f) => `src/lib/${f}.ts`).join(' ');
-  execSync(`npx tsc ${archivos} --outDir ${out} --module commonjs --target es2020 --skipLibCheck --strict --ignoreConfig`, { stdio: 'inherit' });
+  const archivos = ['formato', 'logica', 'planes', 'mensajes', 'documentos', 'acciones', 'catalogo', 'sync'].map((f) => `src/lib/${f}.ts`).join(' ');
+  execSync(`npx tsc ${archivos} --outDir ${out} --module commonjs --target es2020 --skipLibCheck --strict --ignoreConfig --types node`, { stdio: 'inherit' });
   writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 
   const fin = sumar(CFG.inicio, CFG.dias - 1);
@@ -119,6 +119,14 @@ function informe(rs, tTotal, fin) {
   for (const k of Object.keys(tam[0])) console.log(`     ${k.padEnd(14)} máx ${mb(Math.max(...tam.map((t) => t[k])))}`);
   const finalMes = rs[0].tamMes.map((_, m) => pct(rs.map((r) => r.tamMes[m]), 50));
   console.log(`   Crecimiento (p50 por fin de mes): ${finalMes.map(mb).join(' → ')}`);
+  const totNube = rs.map((r) => Object.values(r.tamNube).reduce((a, b) => a + b, 0));
+  console.log(`   Con servidor (el teléfono guarda cobros abiertos y los cerrados de los últimos ${60} días):`);
+  console.log(`     Total por negocio: p50 ${mb(pct(totNube, 50))} · p95 ${mb(pct(totNube, 95))} · máx ${mb(Math.max(...totNube))}`);
+  for (const k of Object.keys(rs[0].tamNube)) console.log(`       ${k.padEnd(14)} máx ${mb(Math.max(...rs.map((r) => r.tamNube[k])))}`);
+  const mesNube = rs[0].tamMesNube.map((_, m) => pct(rs.map((r) => r.tamMesNube[m]), 50));
+  const maxMesNube = rs[0].tamMesNube.map((_, m) => Math.max(...rs.map((r) => r.tamMesNube[m])));
+  console.log(`     Crecimiento (p50 por fin de mes): ${mesNube.map(mb).join(' → ')}`);
+  console.log(`     Crecimiento (máx por fin de mes): ${maxMesNube.map(mb).join(' → ')}`);
 
   console.log('\n7. Tiempos con los datos del último día (esta computadora; en un celular de gama media, 5 a 10 veces más)');
   for (const k of Object.keys(rs[0].ms)) {
@@ -140,7 +148,7 @@ async function trabajador() {
   const require = createRequire(join(out, 'x.js'));
   const mod = {
     F: require('./formato.js'), L: require('./logica.js'), P: require('./planes.js'),
-    D: require('./documentos.js'), A: require('./acciones.js'), K: require('./catalogo.js'),
+    D: require('./documentos.js'), A: require('./acciones.js'), K: require('./catalogo.js'), S: require('./sync.js'),
   };
   for (const i of usuarios) parentPort.postMessage({ tipo: 'negocio', r: simularNegocio(i, cfg, mod) });
 }
@@ -207,7 +215,7 @@ const NEGOCIOS_CLIENTE = ['Tienda', 'Pensión', 'Kiosko', 'Puesto', 'Restaurante
 // =====================================================================================================
 // Un negocio durante 6 meses
 // =====================================================================================================
-function simularNegocio(i, cfg, { F, L, P, D, A, K }) {
+function simularNegocio(i, cfg, { F, L, P, D, A, K, S }) {
   const azar = rng(cfg.semilla * 7919 + i * 104729);
   const entre = (a, b) => a + Math.floor(azar() * (b - a + 1));
   const elegir = (xs) => xs[Math.floor(azar() * xs.length)];
@@ -294,6 +302,8 @@ function simularNegocio(i, cfg, { F, L, P, D, A, K }) {
   let bloqueos = 0, diaPrimerBloqueo = 0, maxActivos = 0, minDia = Infinity, nAcciones = 0, msAcciones = 0;
   const enlaces = [];
   const tamMes = [];
+  const tamMesNube = []; // con servidor: el teléfono guarda solo lo reciente (sync.podar)
+  const NUBE = { ...S.SYNC_INICIAL, registrado: true };
 
   const accion = (fn) => { const t = performance.now(); const r = fn(); msAcciones += performance.now() - t; nAcciones++; return r; };
 
@@ -580,12 +590,31 @@ function simularNegocio(i, cfg, { F, L, P, D, A, K }) {
     if (finDeMes || hoySim === fin) {
       ult = comprobar();
       tamMes.push(JSON.stringify(d).length);
+      tamMesNube.push(JSON.stringify(S.podar(d, hoySim, NUBE)).length);
     }
   }
 
   // ---------- Tamaño y tiempos con los datos finales ----------
   const tam = {};
   for (const k of ['clientes', 'articulos', 'cobros', 'cuotas', 'pagos', 'recordatorios']) tam[k] = JSON.stringify(d[k]).length;
+  const podado = S.podar(d, hoySim, NUBE);
+  const tamNube = {};
+  for (const k of ['clientes', 'articulos', 'cobros', 'cuotas', 'pagos', 'recordatorios']) tamNube[k] = JSON.stringify(podado[k]).length;
+  // Lo que queda en el teléfono debe dar los mismos saldos y panel que todos los datos.
+  const rTodo = L.resumen(d, hoySim), rPod = L.resumen(podado, hoySim);
+  igual('nube: por cobrar', rPod.porCobrar, rTodo.porCobrar);
+  igual('nube: vencido', rPod.vencido, rTodo.vencido);
+  igual('nube: cobros abiertos', rPod.nActivos, rTodo.nActivos);
+  igual('nube: cobrado del mes', rPod.cobradoMes, rTodo.cobradoMes);
+  // Cada objeto pasa a fila del servidor y vuelve igual (traducción de sync.ts con datos reales).
+  // (como si las imágenes ya se hubieran subido)
+  NUBE.archivos = { 'file:///qr.png': `qrs/${d.negocio.id}/qr.png`, 'file:///comprobante.jpg': `comprobantes/${d.negocio.id}/c.jpg` };
+  for (const t of S.TABLAS) for (const x of d[t]) {
+    const vuelta = S.deFila(t, { ...S.aFila(t, x, d.negocio.id, NUBE), actualizado: '' }, NUBE, x);
+    const norm = (o) => JSON.stringify(Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== undefined && k !== 'negocioId').sort()));
+    revisiones++;
+    if (norm(vuelta) !== norm(x)) { falla('nube: traducción ' + t, `${norm(x).slice(0, 160)} -> ${norm(vuelta).slice(0, 160)}`); break; }
+  }
   const ms = (fn, veces = 3) => { fn(); const t0 = performance.now(); for (let k = 0; k < veces; k++) fn(); return (performance.now() - t0) / veces; };
   const t = hoySim;
   const nuevoDatos = () => ({ ...d, pagos: [...d.pagos] }); // como después de cualquier cambio: los índices se rehacen
@@ -622,7 +651,7 @@ function simularNegocio(i, cfg, { F, L, P, D, A, K }) {
     i, plan, tipo: tipo.nombre, articulos: catalogo.length, clientes: d.clientes.length, mov,
     n: { cobros: d.cobros.length, pagos: d.pagos.length, cuotas: d.cuotas.length, recordatorios: d.recordatorios.length },
     conc: { ...conc, pendientesFin: pendFin }, fallas, revisiones, bloqueos, diaPrimerBloqueo, maxActivos, minDia,
-    porCobrar: ult.porCobrar, vencido: ult.vencido, vendido, cobradoTotal, enlaces, tam, tamMes, ms: msR,
+    porCobrar: ult.porCobrar, vencido: ult.vencido, vendido, cobradoTotal, enlaces, tam, tamMes, tamNube, tamMesNube, ms: msR,
     msPorMovimiento: msAcciones / Math.max(1, nAcciones),
   };
 }

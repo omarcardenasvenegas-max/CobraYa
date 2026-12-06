@@ -1,8 +1,9 @@
 // Textos que se envían al cliente por WhatsApp, Marketplace o Messenger.
 import type { Cliente, Cobro, ConfigRecordatorios, Negocio, TipoRecordatorio, Tono } from './types';
 import { bs, fechaLarga } from './formato';
+import { URL_WEB } from './empresa';
 
-export const URL_PAGO = 'https://cobroya.bo/p/';
+export const URL_PAGO = URL_WEB + '/p/';
 
 export function enlacePago(c: Cobro): string {
   return URL_PAGO + c.enlace;

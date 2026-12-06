@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 process.env.TZ = 'America/La_Paz'; // como el celular en Bolivia (UTC−4)
 
 const out = mkdtempSync(join(tmpdir(), 'cobroya-test-'));
-execSync(`npx tsc src/lib/formato.ts src/lib/logica.ts src/lib/planes.ts src/lib/mensajes.ts src/lib/acciones.ts src/lib/catalogo.ts src/lib/documentos.ts --outDir ${out} --module commonjs --target es2020 --skipLibCheck --strict --ignoreConfig`, { stdio: 'inherit' });
+execSync(`npx tsc src/lib/formato.ts src/lib/logica.ts src/lib/planes.ts src/lib/mensajes.ts src/lib/acciones.ts src/lib/catalogo.ts src/lib/documentos.ts --outDir ${out} --module commonjs --target es2020 --skipLibCheck --strict --ignoreConfig --types node`, { stdio: 'inherit' });
 writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 const require = createRequire(join(out, 'x.js'));
 const F = require('./formato.js');

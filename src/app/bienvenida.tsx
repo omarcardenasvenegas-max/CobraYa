@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useStore } from '@/lib/store';
+import { enviarCodigo, verificarCodigo as verificarEnServidor } from '@/lib/servidor';
 import { elegirImagen } from '@/lib/dispositivo';
 import { bs, fechaLarga, sumarDias, hoy } from '@/lib/formato';
 import { Aviso, Boton, C, Campo, Chips, Imagen, Pantalla, Tarjeta, s } from '@/ui/componentes';
@@ -25,10 +26,35 @@ export default function Bienvenida() {
   const [qr, setQr] = useState<string>();
   const [logo, setLogo] = useState<string>();
   const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState(false);
 
   const celularValido = /^[67]\d{7}$/.test(celular.replace(/\D/g, ''));
 
-  function verificarCodigo() {
+  async function pedirCodigo() {
+    setError('');
+    if (st.conServidor) {
+      setOcupado(true);
+      const e = await enviarCodigo(celular.replace(/\D/g, ''));
+      setOcupado(false);
+      if (e) { setError(e); return; }
+    }
+    setCodigo('');
+    setPaso(1);
+  }
+
+  async function verificarCodigo() {
+    const cel = celular.replace(/\D/g, '');
+    if (st.conServidor) {
+      setOcupado(true);
+      const r = await verificarEnServidor(cel, codigo);
+      if (r.error || !r.usuarioId) { setOcupado(false); setError(r.error ?? 'No se pudo verificar'); return; }
+      const como = await st.entrar(cel, r.usuarioId).catch(() => 'nuevo' as const);
+      setOcupado(false);
+      setError('');
+      if (como === 'existente') router.replace('/');
+      else setPaso(2);
+      return;
+    }
     if (codigo !== codigoEnviado) {
       setError('El código no coincide. Revisa e intenta de nuevo.');
       return;
@@ -60,8 +86,8 @@ export default function Bienvenida() {
         <Tarjeta>
           <Text style={s.titulo}>Ingresa con tu celular</Text>
           <Text style={[s.suave, { marginBottom: 14, marginTop: 4 }]}>Te enviaremos un código de 6 dígitos.</Text>
-          <Campo etiqueta="Número de celular" placeholder="71234567" keyboardType="phone-pad" value={celular} onChangeText={setCelular} maxLength={11} />
-          <Boton titulo="Enviar código" deshabilitado={!celularValido} onPress={() => { setPaso(1); setError(''); }} />
+          <Campo etiqueta="Número de celular" placeholder="71234567" keyboardType="phone-pad" value={celular} onChangeText={setCelular} maxLength={11} error={paso === 0 ? error : undefined} />
+          <Boton titulo={ocupado ? 'Enviando…' : 'Enviar código'} deshabilitado={!celularValido || ocupado} onPress={pedirCodigo} />
         </Tarjeta>
       )}
 
@@ -69,9 +95,10 @@ export default function Bienvenida() {
         <Tarjeta>
           <Text style={s.titulo}>Escribe el código</Text>
           <Text style={[s.suave, { marginBottom: 14, marginTop: 4 }]}>Enviado al +591 {celular}</Text>
-          <Aviso texto={`Versión local: tu código es ${codigoEnviado}. Cuando se conecte el servidor llegará por SMS o WhatsApp.`} tipo="alerta" />
+          {!st.conServidor && <Aviso texto={`Versión local: tu código es ${codigoEnviado}. Cuando se conecte el servidor llegará por SMS.`} tipo="alerta" />}
           <Campo etiqueta="Código de 6 dígitos" placeholder="000000" keyboardType="number-pad" value={codigo} onChangeText={setCodigo} maxLength={6} error={error} />
-          <Boton titulo="Continuar" deshabilitado={codigo.length !== 6} onPress={verificarCodigo} />
+          <Boton titulo={ocupado ? 'Verificando…' : 'Continuar'} deshabilitado={codigo.length !== 6 || ocupado} onPress={verificarCodigo} />
+          {st.conServidor && <Boton titulo="Reenviar código" tipo="texto" deshabilitado={ocupado} onPress={pedirCodigo} />}
           <Boton titulo="Cambiar número" tipo="texto" onPress={() => setPaso(0)} />
         </Tarjeta>
       )}
