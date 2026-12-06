@@ -49,6 +49,7 @@ function Navegacion() {
       <Stack.Screen name="recordatorios" options={{ title: 'Recordatorios' }} />
       <Stack.Screen name="negocio" options={{ title: 'Mi negocio y QR' }} />
       <Stack.Screen name="reportes" options={{ title: 'Reportes' }} />
+      <Stack.Screen name="catalogo" options={{ title: 'Catálogo de artículos' }} />
       <Stack.Screen name="plan" options={{ title: 'Plan y suscripción' }} />
       <Stack.Screen name="p/[codigo]" options={{ title: 'Página de pago' }} />
     </Stack>

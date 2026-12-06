@@ -7,6 +7,7 @@ import { bs, hoy } from '@/lib/formato';
 import { CANAL_NOMBRE, csvCobros, deudoresResumen, htmlReporte, porCanalResumen } from '@/lib/documentos';
 import { compartirCsv, compartirPdf } from '@/lib/dispositivo';
 import { planEfectivo } from '@/lib/planes';
+import { NOMBRE_CATEGORIA, ventasPorArticulo, ventasPorCategoria } from '@/lib/catalogo';
 import { Aviso, Boton, C, Dato, Pantalla, Tarjeta, Titulo, Vacio, s } from '@/ui/componentes';
 
 export default function Reportes() {
@@ -15,6 +16,9 @@ export default function Reportes() {
   const plan = planEfectivo(datos.negocio);
   const canales = porCanalResumen(datos);
   const deudores = deudoresResumen(datos);
+  const desde = hoy().slice(0, 7) + '-01';
+  const categorias = ventasPorCategoria(datos, desde);
+  const top = ventasPorArticulo(datos, desde).slice(0, 10);
 
   return (
     <Pantalla>
@@ -44,6 +48,35 @@ export default function Reportes() {
             </View>
           ))}
         </Tarjeta>
+      )}
+
+      {(categorias.length > 0 || datos.articulos.length > 0) && (
+        <>
+          <Titulo>Ventas del mes por categoría</Titulo>
+          {categorias.length === 0 ? <Vacio texto="Todavía no hay ventas con artículos del catálogo este mes." /> : (
+            <Tarjeta>
+              {categorias.map((c) => (
+                <View key={c.categoria} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F3F4F6', flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={{ fontWeight: '700', color: C.texto }}>{NOMBRE_CATEGORIA[c.categoria]} · {c.unidades} u.</Text>
+                  <Text style={{ fontWeight: '700', color: C.texto }}>{bs(c.total)}</Text>
+                </View>
+              ))}
+            </Tarjeta>
+          )}
+          {top.length > 0 && (
+            <>
+              <Titulo>Más vendidos del mes</Titulo>
+              <Tarjeta>
+                {top.map((a, i) => (
+                  <View key={a.nombre + i} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F3F4F6', flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                    <Text style={{ color: C.texto, flex: 1 }}>{i + 1}. {a.nombre} · {a.cantidad} u.</Text>
+                    <Text style={{ fontWeight: '700', color: C.texto }}>{bs(a.total)}</Text>
+                  </View>
+                ))}
+              </Tarjeta>
+            </>
+          )}
+        </>
       )}
 
       <Titulo>Deudores</Titulo>

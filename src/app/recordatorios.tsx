@@ -31,7 +31,7 @@ export default function Recordatorios() {
 
   const ejemplo = (t: TipoRecordatorio) => rellenar(cfg.plantillas[t], {
     cliente: 'María Quispe', negocio: st.datos.negocio?.nombre ?? 'Mi negocio', concepto: 'Blusa bordada', monto: 18000, saldo: 18000,
-    vencimiento: t === 'antes' ? sumarDias(hoy(), cfg.diasAntes || 2) : t === 'dia' ? hoy() : sumarDias(hoy(), -3), enlace: 'cobroya.bo/p/AB12CD',
+    vencimiento: t === 'antes' ? sumarDias(hoy(), cfg.diasAntes || 2) : t === 'dia' ? hoy() : sumarDias(hoy(), -3), enlace: 'cobroya.bo/p/AB12CD34',
   });
 
   function cambiarTono(t: Tono) {

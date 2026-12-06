@@ -2,7 +2,7 @@
 import type {
   Cobro, ConfigRecordatorios, Cuota, Datos, EstadoCobro, Pago, Recordatorio, TipoRecordatorio,
 } from './types';
-import { diasEntre, hoy, sumarDias } from './formato';
+import { diasEntre, fechaLocal, hoy, sumarDias } from './formato';
 
 export const ESTADO_INFO: Record<EstadoCobro, { nombre: string; color: string; fondo: string }> = {
   pendiente: { nombre: 'Pendiente', color: '#B45309', fondo: '#FEF3C7' },
@@ -222,7 +222,8 @@ export function tocaRecordarHoy(d: Datos, c: Cobro, cfg: ConfigRecordatorios, re
 }
 
 export function recordadoHoy(d: Datos, cobroId: string, ref: string = hoy()): boolean {
-  return d.recordatorios.some((r) => r.cobroId === cobroId && r.fechaEnvio && r.fechaEnvio.slice(0, 10) === ref);
+  // fechaEnvio está en UTC: se compara con la fecha local (en Bolivia, desde las 20:00 el UTC ya es el día siguiente).
+  return d.recordatorios.some((r) => r.cobroId === cobroId && r.fechaEnvio && fechaLocal(r.fechaEnvio) === ref);
 }
 
 export function ultimoRecordatorio(d: Datos, cobroId: string) {

@@ -128,7 +128,7 @@ export default function Bienvenida() {
               🧾 Blusa bordada talla M{'\n'}
               💵 Monto: <Text style={{ fontWeight: '800' }}>{bs(18000)}</Text>{'\n'}
               📅 Vence: {fechaLarga(sumarDias(hoy(), 7))}{'\n\n'}
-              Paga escaneando el QR desde la app de tu banco. Detalle y QR aquí: cobroya.bo/p/AB12CD
+              Paga escaneando el QR desde la app de tu banco. Detalle y QR aquí: cobroya.bo/p/AB12CD34
             </Text>
           </Tarjeta>
           <Boton titulo="Crear mi primer cobro" onPress={() => { router.replace('/'); router.push('/nuevo-cobro'); }} />
