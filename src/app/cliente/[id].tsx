@@ -6,7 +6,7 @@ import { esActivo, estadoCobro, saldo, saldoCliente, vencimientoEfectivo } from 
 import { bs } from '@/lib/formato';
 import { abrirWhatsApp } from '@/lib/dispositivo';
 import { mensajeRecordarTodo } from '@/lib/mensajes';
-import { Boton, C, FilaCobro, Pantalla, Tarjeta, Titulo, Vacio, s } from '@/ui/componentes';
+import { Boton, C, FilaCobro, Monto, Pantalla, Tarjeta, Titulo, Vacio, s } from '@/ui/componentes';
 
 export default function FichaCliente() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -34,7 +34,7 @@ export default function FichaCliente() {
         <Text style={s.suave}>{cl.celular || 'Sin celular'}</Text>
         {cl.notas ? <Text style={{ marginTop: 6, color: C.texto }}>{cl.notas}</Text> : null}
         <Text style={[s.suave, { marginTop: 12 }]}>Saldo total</Text>
-        <Text style={[s.grande, { color: total > 0 ? C.texto : C.verde }]}>{total > 0 ? bs(total) : 'Al día'}</Text>
+        <Monto texto={total > 0 ? bs(total) : 'Al día'} tamano={30} estilo={{ color: total > 0 ? C.texto : C.verde }} />
       </Tarjeta>
       {abiertos.length > 0 && cl.celular ? (
         <Boton tipo="whatsapp" titulo={`Recordar todo (${abiertos.length})`} onPress={recordarTodo} />

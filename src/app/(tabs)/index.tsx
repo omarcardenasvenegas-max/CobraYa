@@ -5,7 +5,7 @@ import { useStore } from '@/lib/store';
 import { bs, fechaCorta } from '@/lib/formato';
 import { paraHoy, recordadoHoy, resumen } from '@/lib/logica';
 import { diasPruebaRestantes, enPrueba } from '@/lib/planes';
-import { Aviso, Boton, C, FilaCobro, Pantalla, Tarjeta, Titulo, Vacio, s } from '@/ui/componentes';
+import { Aviso, Boton, C, FilaCobro, Monto, Pantalla, Tarjeta, Titulo, Vacio, s } from '@/ui/componentes';
 import { useRecordar } from '@/ui/useRecordar';
 import { MEDIO_NOMBRE } from '@/lib/documentos';
 
@@ -34,18 +34,18 @@ export default function Inicio() {
 
       <Tarjeta estilo={{ backgroundColor: C.primario, borderColor: C.primario }} onPress={() => router.push('/cobros')}>
         <Text style={{ color: '#CCFBF1', fontSize: 13, fontWeight: '600' }}>Por cobrar</Text>
-        <Text style={{ color: '#fff', fontSize: 32, fontWeight: '900' }}>{bs(r.porCobrar)}</Text>
+        <Monto texto={bs(r.porCobrar)} tamano={32} estilo={{ color: '#fff', fontWeight: '900' }} />
         <Text style={{ color: '#CCFBF1', fontSize: 13 }}>{r.nActivos} {r.nActivos === 1 ? 'cobro abierto' : 'cobros abiertos'}</Text>
       </Tarjeta>
       <View style={s.fila2}>
         <Tarjeta estilo={{ flex: 1, borderColor: r.vencido ? '#FCA5A5' : C.borde }} onPress={() => router.push({ pathname: '/cobros', params: { estado: 'vencido' } })}>
           <Text style={s.suave}>Vencido</Text>
-          <Text style={{ fontSize: 20, fontWeight: '800', color: C.rojo }}>{bs(r.vencido)}</Text>
+          <Monto texto={bs(r.vencido)} tamano={20} estilo={{ color: C.rojo }} />
           <Text style={s.suave}>{r.nVencidos} {r.nVencidos === 1 ? 'cobro' : 'cobros'}</Text>
         </Tarjeta>
         <Tarjeta estilo={{ flex: 1 }} onPress={() => router.push('/reportes')}>
           <Text style={s.suave}>Cobrado este mes</Text>
-          <Text style={{ fontSize: 20, fontWeight: '800', color: C.verde }}>{bs(r.cobradoMes)}</Text>
+          <Monto texto={bs(r.cobradoMes)} tamano={20} estilo={{ color: C.verde }} />
           <Text style={s.suave}>confirmado</Text>
         </Tarjeta>
       </View>

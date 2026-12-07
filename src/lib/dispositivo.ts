@@ -19,6 +19,19 @@ async function aArchivoLocal(uri: string): Promise<string> {
   return f.uri;
 }
 
+/** Borra las fotos, comprobantes, PDF y Excel que la app dejó en el teléfono (al cerrar sesión o borrar todo). */
+export function borrarArchivosLocales(): void {
+  if (Platform.OS === 'web') return;
+  for (const d of [new Directory(Paths.document, 'imagenes'), new Directory(Paths.cache, 'descargas')]) {
+    try { if (d.exists) d.delete(); } catch { /* se intenta lo demás */ }
+  }
+  try {
+    for (const x of new Directory(Paths.cache).list()) {
+      if (x instanceof File && /\.(csv|pdf)$/i.test(x.name)) { try { x.delete(); } catch { /* sigue */ } }
+    }
+  } catch { /* sin caché */ }
+}
+
 /** Guarda una copia de la imagen dentro de la app para que no se pierda si se borra de la galería. */
 async function guardarCopia(uri: string): Promise<string> {
   if (Platform.OS === 'web') return uri;

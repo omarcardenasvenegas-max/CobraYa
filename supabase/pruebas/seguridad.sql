@@ -45,10 +45,38 @@ do $$ declare r record; begin
   select * into r from pagina_pago('abcd2345');
   if r.saldo <> 6000 or r.estado <> 'abierto' or r.negocio <> 'Tienda A2' or r.qr_path is null then raise 'pagina_pago mal: %', r; end if;
 end $$;
-select subir_comprobante('ABCD2345', 0, '10000000-0000-4000-8000-000000000001/cliente/x.jpg');
+-- Imágenes: solo en la carpeta de un enlace válido de ese negocio
+insert into storage.objects (bucket_id, name) values ('comprobantes', '10000000-0000-4000-8000-000000000001/cliente/ABCD2345/x.jpg');
+do $$ begin
+  begin insert into storage.objects (bucket_id, name) values ('comprobantes', '10000000-0000-4000-8000-000000000001/cliente/basura.jpg'); raise 'subida sin enlace aceptada';
+  exception when insufficient_privilege then null; end;
+  begin insert into storage.objects (bucket_id, name) values ('comprobantes', '10000000-0000-4000-8000-000000000001/cliente/NOEXISTE/y.jpg'); raise 'subida con enlace falso aceptada';
+  exception when insufficient_privilege then null; end;
+  begin insert into storage.objects (bucket_id, name) values ('comprobantes', '10000000-0000-4000-8000-000000000002/cliente/ABCD2345/y.jpg'); raise 'subida a negocio ajeno aceptada';
+  exception when insufficient_privilege then null; end;
+end $$;
+-- Más de 10 imágenes por enlace por día: rechazado
+do $$ begin
+  for i in 1..9 loop insert into storage.objects (bucket_id, name) values ('comprobantes', '10000000-0000-4000-8000-000000000001/cliente/ABCD2345/r' || i || '.jpg'); end loop;
+  begin insert into storage.objects (bucket_id, name) values ('comprobantes', '10000000-0000-4000-8000-000000000001/cliente/ABCD2345/r10.jpg'); raise 'sin tope de imágenes';
+  exception when insufficient_privilege then null; end;
+end $$;
+-- Monto mayor al saldo: se recorta al saldo
+select subir_comprobante('ABCD2345', 999999, '10000000-0000-4000-8000-000000000001/cliente/ABCD2345/x.jpg');
 do $$ begin
   begin perform subir_comprobante('ABCD2345', 100, '10000000-0000-4000-8000-000000000002/cliente/x.jpg'); raise 'ruta ajena aceptada';
   exception when raise_exception then if sqlerrm = 'ruta ajena aceptada' then raise; end if; end;
+  begin perform subir_comprobante('ABCD2345', 100, '10000000-0000-4000-8000-000000000001/cliente/ABCD2345/noexiste.jpg'); raise 'imagen inexistente aceptada';
+  exception when raise_exception then if sqlerrm = 'imagen inexistente aceptada' then raise; end if; end;
+  begin perform subir_comprobante('ABCD2345', 100, '10000000-0000-4000-8000-000000000001/cliente/ABCD2345/x.jpg'); raise 'misma imagen dos veces';
+  exception when raise_exception then if sqlerrm = 'misma imagen dos veces' then raise; end if; end;
+  begin perform subir_comprobante('ABCD2345', 100, null); raise 'sin imagen aceptado';
+  exception when raise_exception then if sqlerrm = 'sin imagen aceptado' then raise; end if; end;
+  -- Hasta 3 esperando revisión
+  perform subir_comprobante('ABCD2345', 100, '10000000-0000-4000-8000-000000000001/cliente/ABCD2345/r1.jpg');
+  perform subir_comprobante('ABCD2345', 100, '10000000-0000-4000-8000-000000000001/cliente/ABCD2345/r2.jpg');
+  begin perform subir_comprobante('ABCD2345', 100, '10000000-0000-4000-8000-000000000001/cliente/ABCD2345/r3.jpg'); raise 'sin tope por revisar';
+  exception when raise_exception then if sqlerrm <> 'Hay comprobantes esperando revisión' then raise; end if; end;
   if (select estado from pagina_pago('ABCD2345')) <> 'por_confirmar' then raise 'no quedó por confirmar'; end if;
   if (select count(*) from pagina_pago('NOEXISTE')) <> 0 then raise 'enlace inexistente devuelve algo'; end if;
 end $$;
@@ -59,8 +87,8 @@ reset role; set role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-00000000000a', false);
 do $$ begin
   if (select monto from cobros) <> 10000 then raise 'B modificó A'; end if;
-  if (select count(*) from pagos) <> 2 then raise 'pagos de A: %', (select count(*) from pagos); end if;
-  if (select monto from pagos where origen = 'cliente') <> 6000 then raise 'monto del comprobante'; end if;
+  if (select count(*) from pagos) <> 4 then raise 'pagos de A: %', (select count(*) from pagos); end if;
+  if (select monto from pagos where origen = 'cliente' and comprobante_path like '%/x.jpg') <> 6000 then raise 'monto del comprobante'; end if;
 end $$;
 -- Enlace reemplazado
 update cobros set enlace = 'NUEVO234', enlaces_anteriores = '{ABCD2345}' where true;

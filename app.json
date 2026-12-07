@@ -18,6 +18,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
+      "allowBackup": false,
       "package": "bo.cobroya.app",
       "permissions": [
         "android.permission.READ_CONTACTS",

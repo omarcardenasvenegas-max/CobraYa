@@ -1,13 +1,13 @@
 // Pantalla 4. Compartir cobro.
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
 import { useStore } from '@/lib/store';
 import { abrirWhatsApp, compartirArchivo, copiarTexto } from '@/lib/dispositivo';
 import { enlacePago, mensajeCobro } from '@/lib/mensajes';
 import { cuotasCalculadas, saldo } from '@/lib/logica';
 import { bs } from '@/lib/formato';
-import { Aviso, Boton, C, Imagen, Pantalla, Tarjeta, Vacio, s } from '@/ui/componentes';
+import { Aviso, Boton, C, Imagen, Monto, Pantalla, Tarjeta, Vacio, s } from '@/ui/componentes';
 import { Share } from 'react-native';
 
 export default function Compartir() {
@@ -33,7 +33,7 @@ export default function Compartir() {
         <Tarjeta>
           <Text style={[s.etiqueta, { textAlign: 'center' }]}>QR de cobro · {qr.banco}</Text>
           <Imagen uri={qr.imagen} alto={240} />
-          <Text style={[s.grande, { textAlign: 'center', marginTop: 8 }]}>{bs(saldo(datos, c))}</Text>
+          <View style={{ marginTop: 8 }}><Monto texto={bs(saldo(datos, c))} tamano={30} estilo={{ textAlign: 'center' }} /></View>
         </Tarjeta>
       ) : (
         <Aviso tipo="alerta" texto="Aún no subiste tu QR. El cliente verá el enlace pero no podrá escanear. Súbelo en Más › Mi negocio y QR." />

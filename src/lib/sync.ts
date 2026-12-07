@@ -36,6 +36,8 @@ export interface EstadoSync {
   archivos: Record<string, string>;
   pendientes: Pendientes;
   contador: number;
+  /** Usuario (de Supabase) dueño de los datos guardados en este teléfono. */
+  usuarioId?: string;
 }
 
 export const SYNC_INICIAL: EstadoSync = { registrado: false, archivos: {}, pendientes: {}, contador: 0 };

@@ -16,6 +16,7 @@ import { hoy } from './formato';
 import { claveParte, esIndice, partir } from './almacen';
 import { avisarComprobantes } from './notificaciones';
 import * as Srv from './servidor';
+import { borrarArchivosLocales } from './dispositivo';
 import {
   SYNC_INICIAL, anotarCambios, aplicarRemoto, asegurarUuids, cambiarNegocioId, podar, quitarSubidos, todoPendiente,
   type EstadoSync,
@@ -58,8 +59,12 @@ interface Store {
   conServidor: boolean;
   sync: InfoSync;
   sincronizar(): Promise<void>;
-  /** Después de verificar el código SMS: 'existente' si ya tenía negocio (aquí o en el servidor), 'nuevo' si hay que crearlo. */
-  entrar(celular: string, usuarioId: string): Promise<'existente' | 'nuevo'>;
+  /**
+   * Después de verificar el código SMS: 'existente' si ya tenía negocio (aquí o en el servidor), 'nuevo' si hay que crearlo.
+   * 'otro_negocio': en el teléfono hay un negocio de otro celular que nunca se subió; para entrar hay que llamar
+   * otra vez con borrarOtro = true (se borra) o salir.
+   */
+  entrar(celular: string, usuarioId: string, borrarOtro?: boolean): Promise<'existente' | 'nuevo' | 'otro_negocio'>;
   /** Todo el historial (también lo que ya no se guarda en el teléfono), para exportar. */
   historialCompleto(): Promise<Datos>;
   eliminarCuenta(): Promise<string | null>;
@@ -85,7 +90,8 @@ interface Store {
   registrarRecordatorio(cobroId: string, tipo: TipoRecordatorio): void;
   guardarConfig(c: Partial<ConfigRecordatorios>): void;
   solicitarPlan(plan: PlanId, periodo: 'mensual' | 'anual', comprobante?: string): void;
-  cerrarSesion(): Promise<void>;
+  /** Sube lo pendiente y borra los datos del teléfono. Si quedan cambios sin subir, no cierra (false) salvo con forzar. */
+  cerrarSesion(forzar?: boolean): Promise<boolean>;
   cargarEjemplo(): void;
   borrarTodo(): void;
 }
@@ -276,26 +282,53 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(t);
   }, [datos, cargado, sincronizar, actualizarInfo]);
 
-  const entrar = useCallback(async (celular: string, usuarioId: string): Promise<'existente' | 'nuevo'> => {
+  const borrarLocal = useCallback(async () => {
+    syncRef.current = SYNC_INICIAL;
+    fijar(DATOS_VACIOS);
+    const todas = await AsyncStorage.getAllKeys().catch(() => [] as readonly string[]);
+    await AsyncStorage.multiRemove(todas.filter((k) => k.startsWith(PREFIJO))).catch(() => {});
+    nPartes.current = {};
+    guardado.current = {};
+    borrarArchivosLocales();
+  }, [fijar]);
+
+  const entrar = useCallback(async (celular: string, usuarioId: string, borrarOtro = false): Promise<'existente' | 'nuevo' | 'otro_negocio'> => {
     const nidServidor = await Srv.negocioDelServidor(usuarioId);
     const local = ref.current;
+    const s0 = syncRef.current;
+    if (local.negocio) {
+      // Datos de otra cuenta en este teléfono (por ejemplo, un teléfono compartido): no se deben mostrar.
+      const deOtro = s0.usuarioId
+        ? s0.usuarioId !== usuarioId
+        : s0.registrado
+          ? local.negocio.id !== nidServidor // ya están en el servidor, en la cuenta de otro
+          : !!local.negocio.celular && local.negocio.celular.replace(/\D/g, '') !== celular;
+      if (deOtro) {
+        // Si nunca se subieron, son la única copia: se pregunta antes de borrar.
+        if (!s0.usuarioId && !s0.registrado && !borrarOtro) return 'otro_negocio';
+        await borrarLocal();
+      }
+    }
+    const marcar = () => { syncRef.current = { ...syncRef.current, usuarioId }; };
     if (nidServidor) {
-      if (local.negocio?.id !== nidServidor) {
+      if (ref.current.negocio?.id !== nidServidor) {
         // Teléfono nuevo o reinstalado: se baja todo del servidor.
         const n = { id: nidServidor, nombre: '', rubro: '', celular, plan: 'gratis' as const, fechaAlta: hoy() };
         syncRef.current = { ...SYNC_INICIAL, registrado: true };
         fijar({ ...DATOS_VACIOS, negocio: n });
       }
+      marcar();
       act((d) => A.iniciarSesion(d, celular));
       await sincronizar();
       return 'existente';
     }
-    // Sin negocio en el servidor: si este teléfono ya tenía datos, se suben; si no, hay que crear el negocio.
+    // Sin negocio en el servidor: si este teléfono ya tenía datos de este celular, se suben; si no, hay que crear el negocio.
     syncRef.current = { ...syncRef.current, registrado: false };
+    marcar();
     act((d) => A.iniciarSesion(d, celular));
-    if (local.negocio) { sincronizar(); return 'existente'; }
+    if (ref.current.negocio) { sincronizar(); return 'existente'; }
     return 'nuevo';
-  }, [act, fijar, sincronizar]);
+  }, [act, fijar, sincronizar, borrarLocal]);
 
   const historialCompleto = useCallback(async (): Promise<Datos> => {
     const d = ref.current;
@@ -310,14 +343,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { ...todo, cobros: mezcla(ref.current.cobros, todo.cobros), cuotas: mezcla(ref.current.cuotas, todo.cuotas), pagos: mezcla(ref.current.pagos, todo.pagos), recordatorios: mezcla(ref.current.recordatorios, todo.recordatorios) } as Datos;
   }, [sincronizar]);
 
-  const borrarLocal = useCallback(async () => {
-    syncRef.current = SYNC_INICIAL;
-    fijar(DATOS_VACIOS);
-    const todas = await AsyncStorage.getAllKeys().catch(() => [] as readonly string[]);
-    await AsyncStorage.multiRemove(todas.filter((k) => k.startsWith(PREFIJO))).catch(() => {});
-    nPartes.current = {};
-    guardado.current = {};
-  }, [fijar]);
 
 
   /** Aplica una acción que puede fallar: si falla, no cambia nada. */
@@ -368,13 +393,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     registrarRecordatorio: (cobroId, tipo) => act((d) => A.registrarRecordatorio(d, cobroId, tipo)),
     guardarConfig: (c) => act((d) => A.guardarConfig(d, c)),
     solicitarPlan: (plan, periodo, comprobante) => act((d) => A.solicitarPlan(d, plan, periodo, comprobante)),
-    async cerrarSesion() {
-      if (!Srv.hayServidor) { act((d) => ({ ...d, sesion: undefined })); return; }
+    async cerrarSesion(forzar = false) {
+      if (!Srv.hayServidor) { act((d) => ({ ...d, sesion: undefined })); return true; }
       // Con servidor: se sube lo pendiente y se borran los datos de este teléfono (quedan en el servidor).
+      // Nunca se dejan datos en el teléfono: otra persona podría entrar después con otro número.
       await sincronizar().catch(() => {});
-      if (Object.keys(syncRef.current.pendientes).length) { act((d) => ({ ...d, sesion: undefined })); await Srv.salir(); return; }
+      if (Object.keys(syncRef.current.pendientes).length && !forzar) return false;
       await Srv.salir();
       await borrarLocal();
+      return true;
     },
     cargarEjemplo: () => act((d) => A.agregarEjemplo(d)),
     borrarTodo: () => { if (Srv.hayServidor) Srv.salir(); borrarLocal(); },
