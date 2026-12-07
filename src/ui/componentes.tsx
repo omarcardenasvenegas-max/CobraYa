@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle,
+  ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputProps, TextStyle, View, ViewStyle,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Cobro, Datos, EstadoCobro } from '@/lib/types';
@@ -53,6 +54,32 @@ export function Tarjeta({ children, estilo, onPress }: { children: React.ReactNo
 
 type TipoBoton = 'primario' | 'secundario' | 'peligro' | 'texto' | 'whatsapp';
 
+/**
+ * Monto grande que siempre entra en una línea: crece con la letra grande del teléfono (hasta 1,6 veces),
+ * pero si no cabe en el ancho disponible se achica en vez de cortarse o partirse (en Android y en la web).
+ */
+export function Monto({ texto, tamano, estilo }: { texto: string; tamano: number; estilo?: TextStyle }) {
+  const [ancho, setAncho] = useState(0);
+  const { fontScale } = useWindowDimensions();
+  const ideal = tamano * Math.min(fontScale || 1, 1.6);
+  // ~0,62 del tamaño por carácter en negrita (los dígitos son los más anchos).
+  const cabe = ancho ? ancho / (Math.max(texto.length, 4) * 0.62) : ideal;
+  const t = Math.max(14, Math.min(ideal, cabe));
+  return (
+    <View onLayout={(e) => setAncho(e.nativeEvent.layout.width)} style={{ alignSelf: 'stretch' }}>
+      <Text
+        allowFontScaling={false}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.5}
+        style={[{ fontWeight: '800', color: C.texto }, estilo, { fontSize: t, lineHeight: Math.round(t * 1.2) }]}
+      >
+        {texto}
+      </Text>
+    </View>
+  );
+}
+
 export function Boton({
   titulo, onPress, tipo = 'primario', deshabilitado, cargando, estilo, compacto,
 }: {
@@ -63,7 +90,8 @@ export function Boton({
     secundario: { bg: '#fff', fg: C.primario, borde: C.primario },
     peligro: { bg: '#fff', fg: C.rojo, borde: C.rojo },
     texto: { bg: 'transparent', fg: C.primario },
-    whatsapp: { bg: '#25D366', fg: '#fff' },
+    // Verde oscuro de WhatsApp: con letra blanca se lee bien también al sol (contraste 7,6:1; el verde claro daba 2:1).
+    whatsapp: { bg: '#075E54', fg: '#fff' },
   };
   const col = colores[tipo];
   return (

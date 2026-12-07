@@ -57,7 +57,12 @@ export async function negocioDelServidor(usuarioId: string): Promise<string | un
 }
 
 export async function salir(): Promise<void> {
-  await sb().auth.signOut().catch(() => {});
+  await sb().auth.signOut({ scope: 'local' }).catch(() => {});
+  // Sin internet signOut puede fallar y dejar la sesión guardada: se borra a mano.
+  if (Platform.OS !== 'web') {
+    const claves = await AsyncStorage.getAllKeys().catch(() => [] as readonly string[]);
+    await AsyncStorage.multiRemove(claves.filter((k) => k.startsWith('sb-'))).catch(() => {});
+  }
 }
 
 function traducirError(m: string): string {
@@ -295,10 +300,16 @@ export async function leerPaginaPago(codigo: string): Promise<PaginaPago | 'reem
 
 export async function enviarComprobante(codigo: string, negocioId: string, uri: string, monto: number): Promise<string | null> {
   try {
-    const ruta = `${negocioId}/cliente/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+    // La imagen va en la carpeta del enlace: el servidor solo la acepta si el enlace es de un cobro abierto.
+    const ruta = `${negocioId}/cliente/${codigo.toUpperCase()}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.jpg`;
     await subirArchivo('comprobantes', ruta, uri);
     const { error } = await sb().rpc('subir_comprobante', { p_codigo: codigo, p_monto: monto, p_comprobante_path: ruta });
-    if (error) return /Demasiados/.test(error.message) ? 'Ya enviaste varios comprobantes hoy. El negocio los revisará pronto.' : 'No se pudo enviar. Intenta de nuevo.';
+    if (error) {
+      if (/esperando revisión/.test(error.message)) return 'Ya hay comprobantes esperando que el negocio los revise. Te avisarán pronto.';
+      if (/Demasiados/.test(error.message)) return 'Ya enviaste varios comprobantes hoy. El negocio los revisará pronto.';
+      if (/ya pagado/.test(error.message)) return 'Este cobro ya está pagado.';
+      return 'No se pudo enviar. Intenta de nuevo.';
+    }
     return null;
   } catch {
     return 'No se pudo enviar. Revisa tu conexión e intenta de nuevo.';

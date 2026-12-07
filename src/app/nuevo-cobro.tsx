@@ -8,7 +8,7 @@ import { aCentavos, bs, esFechaValida, fechaLarga, hoy, sumarDias } from '@/lib/
 import { Frecuencia } from '@/lib/logica';
 import { articulosActivos, buscarArticulos, conceptoDeItems, itemDe, totalItems } from '@/lib/catalogo';
 import { planEfectivo } from '@/lib/planes';
-import { Aviso, Boton, C, Campo, Chips, Pantalla, Tarjeta, s } from '@/ui/componentes';
+import { Aviso, Boton, C, Campo, Chips, Monto, Pantalla, Tarjeta, s } from '@/ui/componentes';
 import { avisar } from '@/ui/dialogos';
 
 const CANALES: { valor: Canal; texto: string }[] = [
@@ -185,7 +185,7 @@ export default function NuevoCobro() {
         {conArticulos ? (
           <View style={{ marginBottom: 14 }}>
             <Text style={s.etiqueta}>Monto (Bs)</Text>
-            <Text style={{ fontSize: 24, fontWeight: '800', color: C.texto }}>{bs(monto)}</Text>
+            <Monto texto={bs(monto)} tamano={24} />
             <Text style={s.ayuda}>Suma de los artículos</Text>
           </View>
         ) : (

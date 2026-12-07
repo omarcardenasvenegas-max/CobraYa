@@ -10,7 +10,7 @@ import { abrirWhatsApp, compartirPdf, elegirImagen, imagenABase64 } from '@/lib/
 import { htmlComprobante, MEDIO_NOMBRE } from '@/lib/documentos';
 import { mensajeComprobante, MOTIVOS_RECHAZO } from '@/lib/mensajes';
 import { planEfectivo } from '@/lib/planes';
-import { Aviso, Boton, C, Campo, Chips, Dato, Imagen, Pantalla, Tarjeta, Vacio, s } from '@/ui/componentes';
+import { Aviso, Boton, C, Campo, Chips, Dato, Imagen, Monto, Pantalla, Tarjeta, Vacio, s } from '@/ui/componentes';
 import { confirmar } from '@/ui/dialogos';
 
 export default function RegistrarPago() {
@@ -71,7 +71,7 @@ export default function RegistrarPago() {
       <Pantalla>
         <Tarjeta estilo={{ borderColor: C.verde }}>
           <Text style={[s.titulo, { color: C.verde }]}>✓ Pago confirmado</Text>
-          <Text style={[s.grande, { marginTop: 6 }]}>{bs(listo.monto)}</Text>
+          <View style={{ marginTop: 6 }}><Monto texto={bs(listo.monto)} tamano={30} /></View>
           <Text style={s.suave}>{restante > 0 ? `Saldo pendiente: ${bs(restante)} (Pago parcial)` : 'El cobro quedó Pagado.'}</Text>
         </Tarjeta>
         <Text style={[s.etiqueta, { marginTop: 4 }]}>¿Enviar comprobante de venta al cliente?</Text>

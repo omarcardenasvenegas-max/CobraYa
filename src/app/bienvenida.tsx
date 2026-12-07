@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useStore } from '@/lib/store';
+import { confirmar } from '@/ui/dialogos';
 import { enviarCodigo, verificarCodigo as verificarEnServidor } from '@/lib/servidor';
 import { elegirImagen } from '@/lib/dispositivo';
 import { bs, fechaLarga, sumarDias, hoy } from '@/lib/formato';
@@ -51,6 +52,23 @@ export default function Bienvenida() {
       const como = await st.entrar(cel, r.usuarioId).catch(() => 'nuevo' as const);
       setOcupado(false);
       setError('');
+      if (como === 'otro_negocio') {
+        // Datos de otro celular que nunca se subieron: no se muestran a quien entra con otro número.
+        confirmar(
+          'Este teléfono tiene datos de otro negocio',
+          `Hay datos de «${datos.negocio?.nombre ?? 'otro negocio'}», registrado con otro celular, que no están en la nube. Si entras con tu número, esos datos se borran de este teléfono.`,
+          'Borrar y entrar',
+          async () => {
+            setOcupado(true);
+            const otra = await st.entrar(cel, r.usuarioId!, true).catch(() => 'nuevo' as const);
+            setOcupado(false);
+            if (otra === 'existente') router.replace('/');
+            else setPaso(2);
+          },
+          true,
+        );
+        return;
+      }
       if (como === 'existente') router.replace('/');
       else setPaso(2);
       return;

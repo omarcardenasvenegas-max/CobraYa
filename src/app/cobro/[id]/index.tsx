@@ -9,7 +9,7 @@ import {
 import { bs, fechaLarga, fechaLocal, textoVencimiento } from '@/lib/formato';
 import { CANAL_NOMBRE, MEDIO_NOMBRE } from '@/lib/documentos';
 import { enlacePago } from '@/lib/mensajes';
-import { Boton, C, Dato, EstadoBadge, Imagen, Pantalla, Tarjeta, Titulo, Vacio, s } from '@/ui/componentes';
+import { Boton, C, Dato, EstadoBadge, Imagen, Monto, Pantalla, Tarjeta, Titulo, Vacio, s } from '@/ui/componentes';
 import { avisar, confirmar } from '@/ui/dialogos';
 import { useRecordar } from '@/ui/useRecordar';
 
@@ -36,7 +36,7 @@ export default function DetalleCobro() {
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 13, color: C.suave }}>{activo ? 'Saldo pendiente' : 'Monto'}</Text>
-            <Text style={[s.grande, { color: ESTADO_INFO[e].color }]}>{bs(activo ? sal : c.monto)}</Text>
+            <Monto texto={bs(activo ? sal : c.monto)} tamano={30} estilo={{ color: ESTADO_INFO[e].color }} />
           </View>
           <EstadoBadge estado={e} />
         </View>

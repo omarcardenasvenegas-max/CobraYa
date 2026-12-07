@@ -65,9 +65,19 @@ export default function Mas() {
           titulo="Cerrar sesión"
           onPress={() => confirmar(
             'Cerrar sesión',
-            st.conServidor ? 'Tus datos quedan guardados en la nube. Para verlos, vuelve a ingresar con tu celular.' : 'Tus datos quedan guardados en este teléfono.',
+            st.conServidor ? 'Tus datos quedan guardados en la nube y se borran de este teléfono. Para verlos, vuelve a ingresar con tu celular.' : 'Tus datos quedan guardados en este teléfono.',
             'Cerrar sesión',
-            async () => { await st.cerrarSesion(); router.replace('/bienvenida'); },
+            async () => {
+              if (await st.cerrarSesion()) { router.replace('/bienvenida'); return; }
+              // Sin internet quedan cambios sin subir: se avisa antes de borrarlos del teléfono.
+              confirmar(
+                'Hay cambios sin subir',
+                `${st.sync.pendientes || 'Algunos'} cambios todavía no llegaron a la nube (¿sin internet?). Si cierras sesión ahora, se pierden. Conéctate y vuelve a intentar.`,
+                'Cerrar sesión igual',
+                async () => { await st.cerrarSesion(true); router.replace('/bienvenida'); },
+                true,
+              );
+            },
           )}
         />
         {st.conServidor ? (

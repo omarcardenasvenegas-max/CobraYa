@@ -10,7 +10,7 @@ import { useStore } from '@/lib/store';
 import { estadoCobro, pagosDe, saldo, vencimientoEfectivo } from '@/lib/logica';
 import { aCentavos, bs, fechaLarga, hoy } from '@/lib/formato';
 import { compartirArchivo, elegirImagen } from '@/lib/dispositivo';
-import { Aviso, Boton, C, Campo, Imagen, Pantalla, Tarjeta, Vacio, s, useUriVisible } from '@/ui/componentes';
+import { Aviso, Boton, C, Campo, Imagen, Monto, Pantalla, Tarjeta, Vacio, s, useUriVisible } from '@/ui/componentes';
 
 function Logo({ uri }: { uri: string }) {
   const v = useUriVisible(uri);
@@ -78,7 +78,7 @@ function PaginaDelServidor({ codigo }: { codigo: string }) {
         <>
           <Tarjeta>
             <Text style={s.suave}>{m.concepto}</Text>
-            <Text style={{ fontSize: 40, fontWeight: '900', color: C.texto }}>{bs(m.saldo)}</Text>
+            <Monto texto={bs(m.saldo)} tamano={40} estilo={{ fontWeight: '900' }} />
             <Text style={[s.suave, vencido && { color: C.rojo }]}>Vence el {fechaLarga(m.vencimiento)}</Text>
           </Tarjeta>
           {m.ultimoRechazo && !pendienteConfirmar && !enviado && (
@@ -162,7 +162,7 @@ function VistaPrevia({ codigo }: { codigo?: string }) {
         <>
           <Tarjeta>
             <Text style={s.suave}>{c.concepto}</Text>
-            <Text style={{ fontSize: 40, fontWeight: '900', color: C.texto }}>{bs(sal)}</Text>
+            <Monto texto={bs(sal)} tamano={40} estilo={{ fontWeight: '900' }} />
             <Text style={[s.suave, e === 'vencido' && { color: C.rojo }]}>Vence el {fechaLarga(vencimientoEfectivo(datos, c))}</Text>
           </Tarjeta>
 
