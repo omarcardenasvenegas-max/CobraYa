@@ -61,6 +61,7 @@ export async function salir(): Promise<void> {
 }
 
 function traducirError(m: string): string {
+  if (/unsupported phone provider|provider_disabled/i.test(m)) return 'El envío de SMS todavía no está activado en el servidor de CobroYa. Avisa al soporte.';
   if (/rate|too many|seconds/i.test(m)) return 'Espera un momento antes de pedir otro código.';
   if (/expired|invalid|token/i.test(m)) return 'El código no es válido o ya venció. Pide uno nuevo.';
   if (/network|fetch/i.test(m)) return 'Sin conexión. Revisa tu internet e intenta de nuevo.';
